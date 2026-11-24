@@ -62,10 +62,19 @@ def test_optional_fields_default_to_none() -> None:
 
 @pytest.mark.parametrize("blank", ["", "   "])
 def test_blank_optional_string_becomes_none(blank: str) -> None:
-    listing = CarListing(**required_fields(city=blank, version=blank))
+    listing = CarListing(
+        **required_fields(
+            version=blank,
+            fuel_type=blank,
+            city=blank,
+            cosmetic_condition=blank,
+        )
+    )
 
-    assert listing.city is None
     assert listing.version is None
+    assert listing.fuel_type is None
+    assert listing.city is None
+    assert listing.cosmetic_condition is None
 
 
 def test_strings_are_stripped() -> None:
