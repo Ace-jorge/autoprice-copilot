@@ -8,6 +8,9 @@ requires-python = ">=3.11"
 dependencies = [
     "datasets>=5.2.0",
     "joblib>=1.6.0",
+    "langchain-core>=1.8.4",
+    "langchain-google-genai>=4.5.2",
+    "langchain-nvidia-ai-endpoints>=1.5.0",
     "numpy>=2.4.6",
     "pandas>=3.1.1",
     "pyarrow>=26.0.1",
