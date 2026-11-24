@@ -233,3 +233,91 @@ Remove-Item Env:PRICE_MODEL
 La corrida del `push` a la rama (run `45333363780`) también quedó en verde en los dos jobs. El riesgo 2 (tiempo del CI) no se materializó: cada job tarda unos 20 s con la caché de `setup-uv`.
 
 Este commit (solo documentación) vuelve a disparar el CI; su resultado se ve en el PR.
+
+## Correcciones (ronda 2)
+
+Aplico solo las instrucciones de `06-veredicto.md` (ronda 1). No toqué O2 (`_describe`) ni C3 (`load_listings`): el coordinador los dejó fuera de alcance.
+
+### Commits nuevos (en orden)
+
+| Commit | Instrucción | Qué cambia |
+|---|---|---|
+| `refactor(wiring): name both price models and fail on unknown ones` | 1 (R1) | `build_price_model` comprueba `"radar"` y `"baseline"` por nombre y termina con `raise ValueError(f"Unsupported price model: {settings.price_model!r}")`. Las tres pruebas de `test_wiring.py` pasan sin cambios. |
+| `test(pricing): cover the pipeline type check when loading a model` | 2 (R2) | Tercer caso `no-pipeline` en `test_load_rejects_files_that_are_not_a_baseline_model`. |
+| `build(import-linter): forbid datasets in data.storage` | 3 (O1) | `autoprice_copilot.data.storage` entra a `source_modules` del contrato de `datasets`, que ahora se llama `datasets (Hugging Face) is imported directly only by the data mapping module`. |
+| `docs: add phase 1 code review and coordinator verdict (round 1)` | 4 | `05-revision-codigo-antigravity.md` y `06-veredicto.md`, sin modificarlos. |
+| `docs: record phase 1 round 2 corrections` | 5 | Esta sección y el ajuste de `docs/explicaciones/fase-1.md` (fragmento de `wiring.py` y tabla de principios). |
+
+### Instrucción 2: cómo se arma el caso `no-pipeline`
+
+La prueba recibe una función que construye el contenido a partir del modelo entrenado de `trained_baseline`. El caso nuevo parte de **todos** los campos reales y solo reemplaza `pipeline`, sin copiar la lista de campos a mano:
+
+```python
+pytest.param(lambda model: {**vars(model), "pipeline": None}, id="no-pipeline"),
+```
+
+**Comprobación de que la prueba ejercita la rama correcta:** cambié temporalmente `if not isinstance(artifact["pipeline"], TransformedTargetRegressor):` por `if False:` en `baseline.py`. Solo falló el caso nuevo; los otros dos siguen fallando antes, en la comprobación de claves. Después revertí con `git checkout --`, sin commit:
+
+```text
+$ uv run pytest -q tests/test_pricing_baseline.py -k rejects
+FAILED tests/test_pricing_baseline.py::test_load_rejects_files_that_are_not_a_baseline_model[no-pipeline]
+1 failed, 4 passed, 9 deselected
+```
+
+### Instrucción 3: el contrato falla si `storage.py` importa `datasets`
+
+Agregué temporalmente `import datasets` en `src/autoprice_copilot/data/storage.py` y revertí con `git checkout --`, sin commit:
+
+```text
+$ uv run lint-imports
+schema and config import nothing from the project KEPT
+schema and config are independent of each other KEPT
+adapters (data, pricing) are independent of each other KEPT
+adapters do not import the composition root KEPT
+sklearn and joblib are imported directly only by the baseline adapter KEPT
+datasets (Hugging Face) is imported directly only by the data mapping module BROKEN
+
+Contracts: 5 kept, 1 broken.
+
+autoprice_copilot.data.storage is not allowed to import datasets:
+
+-   autoprice_copilot.data.storage -> datasets (l.10)
+```
+
+### Verificación local
+
+```text
+$ uv run ruff check .
+All checks passed!
+
+$ uv run ruff format --check .
+22 files already formatted
+
+$ uv run lint-imports
+schema and config import nothing from the project KEPT
+schema and config are independent of each other KEPT
+adapters (data, pricing) are independent of each other KEPT
+adapters do not import the composition root KEPT
+sklearn and joblib are imported directly only by the baseline adapter KEPT
+datasets (Hugging Face) is imported directly only by the data mapping module KEPT
+Contracts: 6 kept, 0 broken.
+
+$ uv run pytest
+collected 118 items
+tests\test_config.py ....                                                [  3%]
+tests\test_data_kagglex_cohort4.py ..................................... [ 34%]
+.......                                                                  [ 40%]
+tests\test_data_storage.py ....                                          [ 44%]
+tests\test_pricing_base.py .......                                       [ 50%]
+tests\test_pricing_baseline.py ..............                            [ 61%]
+tests\test_pricing_radar.py ..                                           [ 63%]
+tests\test_schema.py ........................................            [ 97%]
+tests\test_wiring.py ...                                                 [100%]
+============================= 118 passed in 1.22s =============================
+```
+
+117 → 118 pruebas: la única nueva es el caso `no-pipeline`. Con `HF_HUB_OFFLINE=1 HF_DATASETS_OFFLINE=1` también pasan las 118.
+
+### CI del PR #1 en el nuevo head
+
+Pendiente: se completa después del `git push`.

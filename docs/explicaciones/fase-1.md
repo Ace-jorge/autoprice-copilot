@@ -146,12 +146,15 @@ class Settings(BaseSettings):
 def build_price_model(settings: Settings) -> PriceModel:
     if settings.price_model == "radar":
         return AutoPriceRadarModel()
-    return BaselinePriceModel.load(settings.price_model_path)
+    if settings.price_model == "baseline":
+        return BaselinePriceModel.load(settings.price_model_path)
+    raise ValueError(f"Unsupported price model: {settings.price_model!r}")
 ```
 
 - `Settings` lee variables de entorno (`PRICE_MODEL=radar`). Si pones un valor inválido, falla al arrancar, no a la mitad de una conversación.
 - `wiring.py` es el **único** lugar que conoce las clases concretas. Devuelve un `PriceModel`, y quien lo usa (las tools de la fase 2) no sabe ni le importa cuál es.
 - Si el baseline no se ha entrenado, `load` lanza `PriceModelNotAvailableError` con el mensaje de qué scripts correr.
+- Las dos opciones se nombran y la función termina con un `ValueError`. Hoy `Settings` ya impide llegar ahí, pero si una fase futura agrega una tercera opción en `config.py` y olvida `wiring.py`, el sistema falla con un mensaje claro en vez de usar el baseline en silencio (ronda 2 de la revisión).
 - `AutoPriceRadarModel.estimate` lanza `NotImplementedError("... set PRICE_MODEL=baseline ...")`. Es el enchufe para Radar.
 
 ### 8. Las reglas de arquitectura en el CI
@@ -187,11 +190,11 @@ Lo probé a propósito: agregué `import sklearn` en `schema.py` y `lint-imports
 | **SOLID D (inversión de dependencias)** | `build_price_model` devuelve `PriceModel` | Las tools de la fase 2 recibirán un `PriceModel` ya armado. En las pruebas se les puede pasar uno falso. |
 | **SOLID L (sustitución)** | `isinstance(..., PriceModel)` en las pruebas de los dos adaptadores | Los dos cumplen el mismo contrato y documentan los mismos errores. |
 | **SOLID I (interfaces pequeñas)** | `PriceModel` tiene un solo método | Para conectar Radar solo hace falta `estimate`. |
-| **Separación de responsabilidades** | Columnas crudas solo en `data/kagglex_cohort4.py`; `sklearn` solo en `pricing/baseline.py`; `datasets` solo en `data/` | Verificado por `import-linter` en el CI. |
+| **Separación de responsabilidades** | Columnas crudas solo en `data/kagglex_cohort4.py`; `sklearn` solo en `pricing/baseline.py`; `datasets` solo en `data/kagglex_cohort4.py` (`data/storage.py` lee Parquet sin cargarlo) | Verificado por `import-linter` en el CI. |
 | **Configuración sobre código** | `config.py`; los scripts leen sus rutas de `Settings()` | Cambiar rutas o modelo = cambiar una variable de entorno. |
 | **YAGNI** | Contratos solo para módulos que existen; `Settings` sin campos de proveedores; nada reexportado en `pricing/__init__.py` ni `data/__init__.py` | Nada "por si acaso". Además, si `pricing/__init__.py` reexportara el baseline, importar el puerto cargaría scikit-learn. |
-| **KISS** | `wiring.py` es un `if`; el mapeo es una función pura `map_row` | Dos opciones no justifican un registro de plugins. |
-| **Errores explícitos** | `PriceModelNotAvailableError`, `TooManyInvalidRowsError`, `ValueError` con mensaje en `train` | Mensajes que dicen qué pasó y qué hacer, en vez de un error críptico de scikit-learn. |
+| **KISS** | `wiring.py` son dos `if`; el mapeo es una función pura `map_row` | Dos opciones no justifican un registro de plugins. |
+| **Errores explícitos** | `PriceModelNotAvailableError`, `TooManyInvalidRowsError`, `ValueError` con mensaje en `train` y en `build_price_model` | Mensajes que dicen qué pasó y qué hacer, en vez de un error críptico de scikit-learn. |
 
 **La excepción que se discutió (C4 de `03-decision.md`):** `scripts/train_price_model.py` usa `BaselinePriceModel` directamente, sin pasar por `wiring.py`. No rompe la regla: `wiring.py` sirve para **usar** un modelo a través del puerto, y entrenar es **construir** el adaptador. Es como una fábrica de motores: la fábrica sí conoce el motor concreto que arma; el coche solo conoce "un motor que cumple estas medidas".
 
