@@ -1,6 +1,7 @@
 """Tests for the baseline price model contract (trained on the offline sample)."""
 
 import math
+from collections.abc import Callable
 from pathlib import Path
 
 import joblib
@@ -109,15 +110,21 @@ def test_load_missing_file_says_which_scripts_to_run(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "content",
+    "make_content",
     [
-        pytest.param(["not", "a", "model"], id="wrong-type"),
-        pytest.param({"pipeline": None}, id="missing-keys"),
+        pytest.param(lambda model: ["not", "a", "model"], id="wrong-type"),
+        pytest.param(lambda model: {"pipeline": None}, id="missing-keys"),
+        # Every key of a real artifact, so only the pipeline type check can reject it.
+        pytest.param(lambda model: {**vars(model), "pipeline": None}, id="no-pipeline"),
     ],
 )
-def test_load_rejects_files_that_are_not_a_baseline_model(tmp_path: Path, content: object) -> None:
+def test_load_rejects_files_that_are_not_a_baseline_model(
+    tmp_path: Path,
+    trained_baseline: BaselinePriceModel,
+    make_content: Callable[[BaselinePriceModel], object],
+) -> None:
     path = tmp_path / "broken.joblib"
-    joblib.dump(content, path)
+    joblib.dump(make_content(trained_baseline), path)
 
     with pytest.raises(PriceModelNotAvailableError, match="train_price_model.py"):
         BaselinePriceModel.load(path)
