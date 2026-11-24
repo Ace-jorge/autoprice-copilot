@@ -1,4 +1,4 @@
-"""Tests for the CarListing schema."""
+"""Tests for the CarFeatures and CarListing schema."""
 
 import datetime
 from typing import Any
@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from autoprice_copilot.schema import CarListing
+from autoprice_copilot.schema import CarFeatures, CarListing
 
 CURRENT_YEAR = datetime.date.today().year
 
@@ -24,6 +24,14 @@ def required_fields(**overrides: Any) -> dict[str, Any]:
         "source": "test-dataset",
     }
     data.update(overrides)
+    return data
+
+
+def feature_fields(**overrides: Any) -> dict[str, Any]:
+    """Return a valid CarFeatures payload (no price, currency or source)."""
+    data = required_fields(**overrides)
+    for listing_only in ("price", "currency", "source"):
+        data.pop(listing_only, None)
     return data
 
 
@@ -150,3 +158,56 @@ def test_round_trip_through_dict() -> None:
     listing = CarListing(**required_fields(city="Puebla"))
 
     assert CarListing.model_validate(listing.model_dump()) == listing
+
+
+def test_features_are_valid_without_price_currency_or_source() -> None:
+    features = CarFeatures(**feature_fields())
+
+    assert features.make == "Nissan"
+    assert features.mileage_km == 45_000
+    assert features.version is None
+
+
+@pytest.mark.parametrize(
+    "listing_only_field",
+    [
+        pytest.param({"price": 12_500.0}, id="price"),
+        pytest.param({"currency": "USD"}, id="currency"),
+        pytest.param({"source": "test-dataset"}, id="source"),
+    ],
+)
+def test_features_reject_listing_only_fields(listing_only_field: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        CarFeatures(**feature_fields(), **listing_only_field)
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        pytest.param({"year": 1899}, id="year-too-old"),
+        pytest.param({"year": CURRENT_YEAR + 2}, id="year-too-new"),
+        pytest.param({"mileage_km": -1}, id="negative-mileage"),
+        pytest.param({"transmission": "cvt"}, id="unknown-transmission"),
+        pytest.param({"make": "  "}, id="blank-make"),
+    ],
+)
+def test_features_apply_the_same_validation_rules(overrides: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        CarFeatures(**feature_fields(**overrides))
+
+
+def test_features_turn_blank_optionals_into_none() -> None:
+    features = CarFeatures(
+        **feature_fields(version=" ", fuel_type="", city=" ", cosmetic_condition="")
+    )
+
+    assert features.version is None
+    assert features.fuel_type is None
+    assert features.city is None
+    assert features.cosmetic_condition is None
+
+
+def test_listing_is_a_car_features() -> None:
+    listing = CarListing(**required_fields())
+
+    assert isinstance(listing, CarFeatures)
