@@ -42,3 +42,35 @@ Ninguno.
 - **Qué está mal:** El workflow está bien escrito y Python 3.11/3.12 se probaron en local, pero la rama `fase-0-esqueleto` todavía no se ha subido a `origin`, así que el CI aún no ha corrido en GitHub Actions.
 - **Por qué importa:** Hasta correrlo en GitHub no queda verificada en vivo la ejecución en `ubuntu-latest` con `actions/checkout@v7`, `astral-sh/setup-uv@v10` y la caché de `uv`.
 - **Qué propongo:** Al hacer `git push -u origin fase-0-esqueleto`, verificar que ambos jobs (3.11 y 3.12) terminen en verde mostrando cada uno su versión de Python en el paso `Show Python version` antes de fusionar a `main`.
+
+---
+
+## Ronda 2
+
+> Revisor: Antigravity. Cambios revisados: `43485d6..f13c2e2` en `fase-0-esqueleto` (rama completa contra `main`: 14 commits, 15 archivos).
+> Referencia: `docs/flujo/fase-0/06-veredicto.md` (ronda 1) y `docs/flujo/fase-0/04-implementacion.md` (sección "Correcciones (ronda 2)").
+
+Todas las correcciones pedidas en `06-veredicto.md` §4 quedaron bien aplicadas y verificadas:
+- `pyproject.toml` (líneas 17–18): se agregó `extend-exclude = ["*.md"]` en `[tool.ruff]`; `ruff format --check .` ya revisa solo los **3 archivos `.py`** y no toca ni puede reescribir Markdown protegidos.
+- `tests/test_schema.py` (líneas 63–77): `test_blank_optional_string_becomes_none` ahora cubre los 4 campos opcionales (`version`, `fuel_type`, `city`, `cosmetic_condition`) con `""` y `"   "`.
+- `docs/explicaciones/fase-0.md` (líneas 156–159): la respuesta a la pregunta 3 explica correctamente por qué `extra="forbid"` evita pérdidas silenciosas en campos opcionales (`ciudad` vs `city`) y aclara el comportamiento con campos obligatorios.
+- `.github/workflows/ci.yml` (línea 25): la corrida real en GitHub Actions detectó que `astral-sh/setup-uv@v10` no existe como tag flotante; se fijó a `astral-sh/setup-uv@v10.4.0` con comentario explicativo (`c78948a`) y el CI quedó en verde en ambos jobs (`Python 3.11.18` y `Python 3.12.16`, sin secretos).
+- `docs/flujo/fase-0/04-implementacion.md`: se reemplazaron las rutas locales por `<ruta-al-repo>` y se documentó la ronda 2 sin borrar la ronda 1.
+- No se modificaron `schema.py`, `CLAUDE.md`, `docs/PROYECTO.md`, `.claude/` ni `.agents/`.
+
+Verificación local realizada durante la ronda 2:
+- `.venv\Scripts\ruff.exe check .`: `All checks passed!`
+- `.venv\Scripts\ruff.exe format --check .`: `3 files already formatted`
+- `.venv\Scripts\pytest.exe -W error`: `29 passed in 0.36s`
+
+### Bloqueantes
+
+Ninguno.
+
+### Recomendados
+
+Ninguno.
+
+### Opcionales
+
+Ninguno. (Nota sobre la duda en `04-implementacion.md` línea 177: no se editó la Ronda 1 de este archivo para respetar la regla de conservar intactas las rondas anteriores; si el coordinador lo prefiere antes de fusionar, es un detalle cosmético menor y no contiene secretos.)

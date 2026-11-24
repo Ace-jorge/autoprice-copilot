@@ -79,3 +79,63 @@ Los 23 archivos son 3 `.py` y 20 `.md`. Entre los `.md` están `CLAUDE.md`, `doc
 - `.gitattributes`, modo estricto de Pydantic (por ejemplo, rechazar `"2019"` como texto o `True` como entero), Python 3.13 en la matriz, `pre-commit`, mypy/pyright y `pytest-socket`.
 - Cualquier dependencia nueva, carpeta de fases futuras o carga de configuración desde el entorno.
 - Merge a `main`: lo hace el usuario cuando la ronda 2 quede **APROBADA**.
+
+---
+
+## Ronda 2
+
+> Cambios revisados: `43485d6..f13c2e2` (`git diff 43485d6..fase-0-esqueleto`) y la rama completa contra `main` (14 commits).
+> Documentos: `04-implementacion.md` (sección "Correcciones (ronda 2)") y `05-revision-codigo-antigravity.md` (sección "Ronda 2", todavía sin commit en la copia de trabajo).
+> La rama está en `origin` (`origin/fase-0-esqueleto` = `f13c2e2`).
+
+### 1. Veredicto
+
+**APROBADO**
+
+Las nueve instrucciones de la ronda 1 se cumplieron. La corrida real en GitHub hizo justo lo que se esperaba de ella: encontró un fallo que en local no se veía (`astral-sh/setup-uv@v10` no existe como etiqueta flotante). El desarrollador diagnosticó la causa, la corrigió con la versión exacta `v10.4.0` y documentó todo con los enlaces a las dos corridas. Los dos jobs quedaron en verde y el de 3.11 imprime `Python 3.11.18`, lo que demuestra que `UV_PYTHON` funciona también en el CI (B1).
+
+### 2. Resultado de pytest y ruff (corridos por el coordinador, Python 3.12.10)
+
+```text
+$ uv run pytest
+tests\test_schema.py .............................                       [100%]
+============================= 29 passed in 0.15s ==============================
+
+$ uv run ruff check .
+All checks passed!
+
+$ uv run ruff format --check .
+3 files already formatted        # ronda 1: 23 (incluía .md); ahora solo los .py
+```
+
+Búsqueda de secretos en `git diff main...fase-0-esqueleto` (`nvapi-`, `AIza`, `sk-`, correos): sin coincidencias.
+
+**CI en GitHub:** los resultados (run `45301709753`, ambos jobs en verde) vienen del reporte del desarrollador con enlace. Como coordinador solo uso git, pytest y ruff, así que **el usuario** confirma en la pestaña *Actions* que esa corrida y la del último commit (`f13c2e2`, solo docs) están en verde antes del merge.
+
+### 3. Observaciones del revisor (ronda 2)
+
+| # | Observación | Decisión | Razón |
+|---|---|---|---|
+| — | Sin bloqueantes, recomendados ni opcionales; confirma los cinco cambios | **Aceptada** | La verifiqué por mi cuenta con el diff: `extend-exclude`, los cuatro opcionales en la prueba, la respuesta 3 corregida, `setup-uv@v10.4.0` y las rutas en `04`. Coincide. |
+| — | Nota: la ruta local sigue citada en la ronda 1 de `05` | **Se deja así** | Ver la duda del desarrollador abajo. |
+
+### Revisión de los cambios del desarrollador (ronda 2)
+
+| # | Punto | Decisión | Razón |
+|---|---|---|---|
+| D8 | `setup-uv@v10` → `@v10.4.0` con comentario | **Aceptado** | Arreglo mínimo y con la causa verificada. Fijar la versión exacta además hace el CI más reproducible: es el mismo principio que `uv.lock`, aplicado a las acciones. `actions/checkout@v7` se queda igual porque esa etiqueta sí existe y el CI lo comprobó. |
+| D9 | La viñeta de `extra="forbid"` de la sección 2 de la explicación no se cambió | **Aceptado** | Lo verifiqué: esa viñeta habla de "colar columnas crudas", no de pérdida silenciosa. La instrucción 3 decía "si repite la idea", y no la repite. |
+| D10 | Duda: la ruta `C:\Users\...` sigue citada en la ronda 1 de `05` y `06` | **Se deja así** | (a) No es un secreto: solo es el usuario de Windows. (b) Esos textos ya están en el historial de git (`c736160`); editarlos ahora no los borra de ahí y reescribir el historial está prohibido. (c) Las rondas anteriores no se reescriben. Desde la fase 1 los documentos de flujo usan `<ruta-al-repo>`. |
+
+### 4. Instrucciones para el desarrollador
+
+1. Haz commit de `docs/flujo/fase-0/05-revision-codigo-antigravity.md` (ronda 2) y `docs/flujo/fase-0/06-veredicto.md` (ronda 2) **sin modificarlos**, en un commit `docs: add phase 0 round 2 review and approval`, y súbelo a `fase-0-esqueleto` solo si el usuario lo autoriza.
+2. No hagas más cambios de código en esta fase.
+3. El **usuario** confirma en *Actions* que el último commit de la rama está en verde y hace el merge de `fase-0-esqueleto` a `main` (por PR o merge normal; sin `--force`, sin borrar historial).
+4. Desde la fase 1, en los documentos de flujo usa `<ruta-al-repo>` en lugar de rutas locales.
+
+### 5. Fuera de alcance de la fase 0
+
+- Separar `CarFeatures` y `CarListing`, `download_data.py`, `docs/DATOS.md`, `PriceModel` y baseline: **fase 1**, después de `/fase-plan 1` y su `03-decision.md`.
+- Reescribir rondas anteriores o el historial de git para quitar la ruta local.
+- `.gitattributes`, modo estricto de Pydantic, Python 3.13, `pre-commit`, mypy/pyright y `pytest-socket`.
