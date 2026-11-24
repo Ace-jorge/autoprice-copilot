@@ -34,7 +34,9 @@ Este proyecto es la futura **capa conversacional de AutoPrice Radar**, un proyec
 
 ## Esquema de datos (compartido con AutoPrice Radar)
 
-Define un modelo Pydantic `CarListing` en `src/autoprice_copilot/schema.py`:
+En `src/autoprice_copilot/schema.py` se definen dos modelos Pydantic: las características del auto (la entrada del modelo de precio, sin precio) y el anuncio completo (características + precio, para entrenar y para buscar similares).
+
+**`CarFeatures`**: lo que se sabe de un auto **sin conocer su precio**.
 
 | campo | tipo | obligatorio | nota |
 |---|---|---|---|
@@ -47,18 +49,29 @@ Define un modelo Pydantic `CarListing` en `src/autoprice_copilot/schema.py`:
 | `fuel_type` | str | no | |
 | `city` | str | no | no se inventa |
 | `cosmetic_condition` (estado estético) | str | no | reservado para Radar; puede quedar vacío |
-| `price` | float | sí | |
+
+**`CarListing(CarFeatures)`**: un anuncio real, que **hereda** todos los campos de `CarFeatures` y agrega:
+
+| campo | tipo | obligatorio | nota |
+|---|---|---|---|
+| `price` | float | sí | > 0 |
 | `currency` | str | sí | `"USD"` o `"MXN"`, el que traiga el origen |
 | `source` | str | sí | id del dataset de origen |
 
-Toda la app trabaja solo con `CarListing`, nunca con columnas crudas del dataset. Cambiar de fuente de datos = escribir un nuevo mapeo, nada más.
+Cómo se usa cada uno:
+
+- El **dataset** se mapea a `CarListing`: con él se entrena el modelo de precio y se buscan autos similares.
+- `estimate_price` y `PriceModel` reciben **`CarFeatures`**, porque se usan justo cuando no se conoce el precio.
+- Un `CarListing` también es un `CarFeatures` (herencia), así que se puede estimar el precio de un anuncio real para comparar estimado contra precio pedido.
+
+Toda la app trabaja solo con estos dos modelos, nunca con columnas crudas del dataset. Cambiar de fuente de datos = escribir un nuevo mapeo, nada más.
 
 ## Interfaz del modelo de precio (intercambiable)
 
 En `src/autoprice_copilot/pricing/`:
 
-- Un `Protocol` llamado `PriceModel` con el método `estimate(listing: CarListing) -> PriceEstimate`. `PriceEstimate` incluye precio estimado, rango (mínimo y máximo), moneda y `model_name`.
-- `BaselinePriceModel`: regresión con scikit-learn entrenada con el dataset de HF. Guarda métricas (MAE, R²) en `docs/DATOS.md`.
+- Un `Protocol` llamado `PriceModel` con el método `estimate(features: CarFeatures) -> PriceEstimate`. `PriceEstimate` incluye precio estimado, rango (mínimo y máximo), moneda y `model_name`.
+- `BaselinePriceModel`: regresión con scikit-learn **entrenada con `CarListing`** del dataset de HF (X = campos de `CarFeatures`, y = `price`). Guarda métricas (MAE, R²) en `docs/DATOS.md`. La moneda de `PriceEstimate` es la de los datos con que se entrenó.
 - `AutoPriceRadarModel`: stub documentado que lanza `NotImplementedError` con un mensaje claro. Es el punto donde después se conecta el modelo real de Radar.
 - Se elige por configuración (`PRICE_MODEL=baseline`). Las tools y el agente dependen solo del `Protocol`.
 
@@ -99,7 +112,7 @@ En `src/autoprice_copilot/pricing/`:
 
 ```
 src/autoprice_copilot/
-  schema.py       # CarListing (esquema compartido con Radar)
+  schema.py       # CarFeatures y CarListing (esquema compartido con Radar)
   data/           # mapeos dataset HF -> CarListing
   pricing/        # PriceModel (Protocol), BaselinePriceModel, AutoPriceRadarModel (stub)
   providers/      # factory get_chat_model(provider): nvidia_deepseek (live), gemini (live), openai, anthropic, bedrock, vertex, azure_foundry; DEFAULT_PROVIDER + fallback
@@ -123,7 +136,7 @@ docs/explicaciones/
 | Fase | Entregable | Tecnologías que cubre |
 |---|---|---|
 | 0 | Esqueleto, uv, ruff, pytest, CI, `.env.example`, `CLAUDE.md` del proyecto, `schema.py` | Python |
-| 1 | `download_data.py` + mapeo a `CarListing` + `docs/DATOS.md` + `PriceModel` y baseline con métricas | Datos (Hugging Face), ML |
+| 1 | Ajustar `schema.py` a `CarFeatures` + `CarListing` (si la fase 0 solo creó `CarListing`) + `download_data.py` + mapeo a `CarListing` + `docs/DATOS.md` + `PriceModel` (recibe `CarFeatures`) y baseline con métricas | Datos (Hugging Face), ML |
 | 2 | Tools `estimate_price` y `search_similar_listings` con **function calling**, funcionando con **ambos** proveedores en vivo (DeepSeek vía NVIDIA y Gemini) a través de la misma factory | LLMs, Function Calling, NVIDIA NIM, Gemini |
 | 3 | RAG: ingesta, embeddings locales, Chroma, tool `search_docs` con citas y umbral de "no sé" | RAG, Vector DB |
 | 4 | Agente en LangGraph con memoria y respaldo automático entre proveedores + `evals/` + `run_evals.py` + **comparación DeepSeek vs Gemini** + decisión del proveedor por defecto en `docs/EVALS.md` | LangGraph, AI Agents, Agentic AI, evaluación de LLMs |
