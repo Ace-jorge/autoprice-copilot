@@ -1,0 +1,31 @@
+[project]
+name = "autoprice-copilot"
+version = "0.1.0"
+description = "AI assistant for used-car pricing questions (function calling, RAG, LangGraph, MCP)."
+readme = "README.md"
+authors = [{ name = "Ace-jorge" }]
+requires-python = ">=3.11"
+dependencies = ["pydantic>=2"]
+
+[build-system]
+requires = ["uv_build>=0.13.9,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+# Ruff is for code: keep it away from Markdown docs (spec, agent rules, flow files).
+extend-exclude = ["*.md"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --import-mode=importlib"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]

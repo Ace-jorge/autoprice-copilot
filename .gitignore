@@ -1,5 +1,18 @@
-﻿.env
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Data (downloaded by script, never committed)
 data/
+
+# Python
 .venv/
 __pycache__/
 *.pyc
+dist/
+*.egg-info/
+
+# Tool caches
+.pytest_cache/
+.ruff_cache/
