@@ -14,6 +14,8 @@ build-backend = "uv_build"
 [tool.ruff]
 target-version = "py311"
 line-length = 100
+# Ruff is for code: keep it away from Markdown docs (spec, agent rules, flow files).
+extend-exclude = ["*.md"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
