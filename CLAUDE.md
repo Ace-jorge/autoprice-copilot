@@ -20,15 +20,21 @@ Todo vive en `docs/flujo/fase-N/`:
 
 Si `06-veredicto.md` pide cambios, el desarrollador corre `/fase-corrige N` y se repiten los pasos 05 y 06.
 
+**Un PR por fase:** `/fase-implementa` sube la rama `fase-N-<tema>` y abre un PR hacia `main`. Las correcciones se suben a ese mismo PR. `/fase-corrige` mergea el PR (merge commit) solo cuando el coordinador lo aprobó y el CI está en verde. Nada entra a `main` sin PR.
+
 ## Comandos del proyecto
 
 - Instalar dependencias: `uv sync`
 - Pruebas: `uv run pytest`
 - Lint: `uv run ruff check .` y `uv run ruff format --check .`
+- Reglas de arquitectura: `uv run lint-imports` (en cuanto existan los contratos de `import-linter`)
+
+La arquitectura, las reglas de dependencia y los principios (KISS, DRY, YAGNI, SOLID, clean code) están en `docs/PROYECTO.md`, sección "Arquitectura y principios de diseño". Son obligatorios para todos.
 
 ## Reglas para todos
 
 - Nunca leas, muestres ni copies el contenido de `.env`. Las llaves se leen solo desde variables de entorno en el código.
-- Nunca hagas `git push --force`, ni borres ramas o el historial.
+- Nunca hagas `git push --force` ni reescribas el historial. Solo se borra una rama cuando su PR ya está mergeado (`gh pr merge --delete-branch`).
+- En documentos, PRs y commits usa `<ruta-al-repo>`, nunca rutas locales de la computadora del usuario.
 - Una fase a la vez. No se adelanta trabajo de fases futuras.
 - Las explicaciones para el usuario van en español sencillo: está aprendiendo AI engineering y tiene que poder defender el proyecto en una entrevista.

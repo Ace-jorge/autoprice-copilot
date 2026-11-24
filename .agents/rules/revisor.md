@@ -9,6 +9,7 @@ En este proyecto eres el **revisor**. El desarrollador es Claude Code y hay un c
 - **No modificas código, planes ni configuración.** Lo único que escribes son tus archivos de revisión en `docs/flujo/fase-N/`.
 - Antes de revisar, lee `docs/PROYECTO.md` (la especificación) y `CLAUDE.md` (el flujo entre agentes).
 - No propongas tecnologías nuevas ni ampliar el alcance. Lo que esté fuera de la fase va en "Opcionales".
+- Revisa siempre contra la sección "Arquitectura y principios de diseño" de `docs/PROYECTO.md`. Una violación de las reglas de dependencia es **bloqueante**. Para KISS, DRY, YAGNI, SOLID y clean code, señala el problema y propón la alternativa más simple, no la más "pura": sobre-ingeniería también es un hallazgo.
 - Nunca leas ni muestres el contenido de `.env`.
 - Escribe en español, concreto: archivo, función y línea cuando aplique.
 

@@ -98,7 +98,7 @@ En `src/autoprice_copilot/pricing/`:
 
 ## Stack técnico
 
-- Python 3.11+, `uv` para dependencias, `ruff` para lint y `pytest` para pruebas
+- Python 3.11+, `uv` para dependencias, `ruff` para lint, `pytest` para pruebas e `import-linter` para verificar las reglas de dependencia
 - LangChain (modelos de chat y utilidades) + **LangGraph** para el agente
 - **ChromaDB** en local como base de datos vectorial
 - `scikit-learn` para el modelo de precio baseline
@@ -113,6 +113,8 @@ En `src/autoprice_copilot/pricing/`:
 ```
 src/autoprice_copilot/
   schema.py       # CarFeatures y CarListing (esquema compartido con Radar)
+  config.py       # Settings (pydantic-settings) leídas de variables de entorno
+  wiring.py       # composition root: arma las implementaciones concretas según config y las inyecta
   data/           # mapeos dataset HF -> CarListing
   pricing/        # PriceModel (Protocol), BaselinePriceModel, AutoPriceRadarModel (stub)
   providers/      # factory get_chat_model(provider): nvidia_deepseek (live), gemini (live), openai, anthropic, bedrock, vertex, azure_foundry; DEFAULT_PROVIDER + fallback
@@ -131,12 +133,84 @@ docs/flujo/       # comunicación entre agentes
 docs/explicaciones/
 ```
 
+## Arquitectura y principios de diseño
+
+### Estilo: capas con puertos y adaptadores ("hexagonal ligera")
+
+El núcleo (las tools) no depende de nada externo. El LLM, el dataset, Chroma y el modelo de precio se conectan a través de interfaces (puertos) con implementaciones intercambiables (adaptadores).
+
+```
+ Entradas:   agent/   mcp_server/   api/   app/streamlit_app.py
+                \          |         |          /
+                 +---------+----+----+---------+
+                                v
+ Núcleo:                     tools/          (una sola implementación de cada tool)
+                                |  depende solo de puertos
+              +-----------------+-----------------+
+              v                 v                 v
+ Puertos:  PriceModel      get_chat_model()    Retriever
+ Adaptad.: Baseline,       DeepSeek, Gemini,   Chroma
+           Radar (stub)    OpenAI, Claude...
+```
+
+- **Puertos:** `PriceModel` (Protocol en `pricing/`), `Retriever` (Protocol en `rag/`) y la factory `get_chat_model()` (en `providers/`, devuelve un `BaseChatModel` de `langchain_core`).
+- **Adaptadores:** `BaselinePriceModel`, `AutoPriceRadarModel`, cada proveedor de LLM y el retriever sobre Chroma.
+- **Composition root:** `wiring.py` es el único lugar que decide qué implementación concreta se usa (según `config.py`) y la inyecta. Las tools reciben sus dependencias por parámetro o constructor; no las crean ni las importan concretas. Esto es lo que permite probar con mocks.
+- **No se usa Clean Architecture completa** (entidades, casos de uso, repositorios, presentadores): para este tamaño serían capas vacías que solo pasan datos. Viola KISS.
+
+### Reglas de dependencia (obligatorias)
+
+| Módulo | Puede importar del proyecto | No puede importar |
+|---|---|---|
+| `schema.py`, `config.py` | nada del proyecto | — |
+| `data/`, `pricing/`, `rag/`, `providers/` | `schema`, `config` | entre sí, ni nada de las capas de arriba |
+| `tools/` | `schema`, `config` y los **puertos** de `pricing/` y `rag/` | adaptadores concretos, `agent/`, `api/`, `mcp_server/`, `wiring` |
+| `agent/` | `tools/`, `providers/`, `schema`, `config` | `api/`, `mcp_server/` |
+| `wiring.py` | cualquier módulo de `src/` | `api/`, `mcp_server/`, `app/` |
+| `api/`, `mcp_server/`, `app/` | `agent/`, `tools/`, `wiring`, `schema`, `config` | entre sí |
+
+Librerías externas confinadas a su adaptador:
+
+- SDKs de proveedores (`langchain_nvidia_ai_endpoints`, `langchain_google_genai`, `langchain_openai`, `langchain_anthropic`, `langchain_aws`, `langchain_google_vertexai`, `langchain_azure_ai`): solo en `providers/`.
+- `chromadb` y `sentence_transformers`: solo en `rag/`.
+- `sklearn`: solo en `pricing/`.
+- `datasets` (Hugging Face): solo en `data/` y `scripts/`.
+- Columnas crudas del dataset: solo en `data/`.
+
+Estas reglas **se verifican automáticamente** con `import-linter` (contratos en `pyproject.toml`), que corre en CI junto con `ruff` y `pytest`.
+
+### Principios
+
+| Principio | Cómo se aplica aquí |
+|---|---|
+| **KISS** | La solución más simple que cumpla la fase. Sin capas, patrones ni abstracciones que no se usen hoy. Si una regla de esta sección complica el código, gana KISS y se documenta la excepción en "Decisiones técnicas" del plan |
+| **DRY** | Cada tool se implementa una vez y la usan el agente, MCP y la API. El esquema se define una sola vez en `schema.py`. Los prompts de sistema viven en un solo archivo. Pero no se fuerza DRY con abstracciones prematuras: duplicar 3 líneas es mejor que una abstracción confusa |
+| **YAGNI** | Nada "por si acaso": el stub de Radar no se implementa hasta que exista el modelo; no se agregan proveedores, endpoints ni opciones fuera de la fase |
+| **SOLID: S** | Un módulo, una responsabilidad: `rag/` recupera, `pricing/` estima, `providers/` crea modelos, `tools/` orquesta, `agent/` decide |
+| **SOLID: O** | Agregar un proveedor o un modelo de precio = un adaptador nuevo, sin modificar `tools/` ni `agent/` |
+| **SOLID: L** | Cualquier implementación de `PriceModel` o `Retriever` debe poder sustituir a otra sin que las tools lo noten (mismo contrato, mismos errores) |
+| **SOLID: I** | Interfaces pequeñas: `PriceModel` tiene un método (`estimate`), `Retriever` uno (`search`) |
+| **SOLID: D** | Las tools dependen de los puertos, no de las implementaciones. `wiring.py` inyecta las concretas |
+| **Separación de responsabilidades** | Mapeo de datos en `data/`, lógica en `tools/`, decisión en `agent/`, entrega en `api/`/`mcp_server/`/`app/` |
+| **Configuración sobre código** | Proveedor, IDs de modelos, umbrales y rutas en `config.py` (desde variables de entorno), nunca fijos en el código |
+
+### Clean code (reglas concretas)
+
+- Type hints en todo el código de `src/`. Los modelos de datos son Pydantic.
+- Nombres descriptivos en inglés. Nada de abreviaturas crípticas (`df2`, `tmp`, `x1`).
+- Funciones cortas y de un solo propósito. Como guía, ~30 líneas: si pasa de eso, probablemente hace dos cosas.
+- Sin números ni strings mágicos: constantes con nombre o `config.py`.
+- Errores explícitos: excepciones propias del proyecto (por ejemplo, `PriceModelNotAvailableError`), nunca `except Exception: pass`. Cuando una tool falla, le devuelve al LLM un error estructurado y entendible, no un traceback.
+- `logging`, no `print`, en `src/`.
+- Comentarios solo para explicar el **por qué**, no el qué. Docstrings en funciones y clases públicas.
+- Pruebas legibles, con estructura arrange-act-assert y nombres que describen el comportamiento (`test_estimate_price_returns_range_in_training_currency`). Los mocks van en los puertos, no dentro de la lógica.
+
 ## Fases
 
 | Fase | Entregable | Tecnologías que cubre |
 |---|---|---|
 | 0 | Esqueleto, uv, ruff, pytest, CI, `.env.example`, `CLAUDE.md` del proyecto, `schema.py` | Python |
-| 1 | Ajustar `schema.py` a `CarFeatures` + `CarListing` (si la fase 0 solo creó `CarListing`) + `download_data.py` + mapeo a `CarListing` + `docs/DATOS.md` + `PriceModel` (recibe `CarFeatures`) y baseline con métricas | Datos (Hugging Face), ML |
+| 1 | Ajustar `schema.py` a `CarFeatures` + `CarListing` (si la fase 0 solo creó `CarListing`) + `config.py` y `wiring.py` si no existen + contratos de `import-linter` en CI + `download_data.py` + mapeo a `CarListing` + `docs/DATOS.md` + `PriceModel` (recibe `CarFeatures`) y baseline con métricas | Datos (Hugging Face), ML |
 | 2 | Tools `estimate_price` y `search_similar_listings` con **function calling**, funcionando con **ambos** proveedores en vivo (DeepSeek vía NVIDIA y Gemini) a través de la misma factory | LLMs, Function Calling, NVIDIA NIM, Gemini |
 | 3 | RAG: ingesta, embeddings locales, Chroma, tool `search_docs` con citas y umbral de "no sé" | RAG, Vector DB |
 | 4 | Agente en LangGraph con memoria y respaldo automático entre proveedores + `evals/` + `run_evals.py` + **comparación DeepSeek vs Gemini** + decisión del proveedor por defecto en `docs/EVALS.md` | LangGraph, AI Agents, Agentic AI, evaluación de LLMs |
