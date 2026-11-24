@@ -87,11 +87,12 @@ forbidden_modules = ["sklearn", "joblib"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
-name = "datasets (Hugging Face) is imported directly only by data"
+name = "datasets (Hugging Face) is imported directly only by the data mapping module"
 type = "forbidden"
 source_modules = [
     "autoprice_copilot.schema",
     "autoprice_copilot.config",
+    "autoprice_copilot.data.storage",
     "autoprice_copilot.pricing",
     "autoprice_copilot.wiring",
 ]
