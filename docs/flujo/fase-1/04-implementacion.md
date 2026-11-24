@@ -320,4 +320,11 @@ tests\test_wiring.py ...                                                 [100%]
 
 ### CI del PR #1 en el nuevo head
 
-Pendiente: se completa después del `git push`.
+Head `3b68bed`. **Verde** en los 4 jobs: Python 3.11 y 3.12, en el evento `pull_request` (run `45488725456`) y en el `push` (run `45488712529`).
+
+| Job (`pull_request`) | Python | `ruff check` | `ruff format --check` | `lint-imports` | `pytest` | Tiempo |
+|---|---|---|---|---|---|---|
+| Python 3.11 | `3.11.18` | All checks passed! | 22 files already formatted | 6 kept, 0 broken | 118 passed | 20 s |
+| Python 3.12 | `3.12.16` | All checks passed! | 22 files already formatted | 6 kept, 0 broken | 118 passed | 20 s |
+
+Este commit (solo documentación) vuelve a disparar el CI; su resultado se ve en el PR. Sin merge: espera la ronda 2 de `05` y `06`.
