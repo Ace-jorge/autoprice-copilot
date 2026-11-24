@@ -5,7 +5,16 @@ description = "AI assistant for used-car pricing questions (function calling, RA
 readme = "README.md"
 authors = [{ name = "Ace-jorge" }]
 requires-python = ">=3.11"
-dependencies = ["pydantic>=2"]
+dependencies = [
+    "datasets>=5.2.0",
+    "joblib>=1.6.0",
+    "numpy>=2.4.6",
+    "pandas>=3.1.1",
+    "pyarrow>=26.0.1",
+    "pydantic>=2",
+    "pydantic-settings>=2.16.3",
+    "scikit-learn>=1.9.1",
+]
 
 [build-system]
 requires = ["uv_build>=0.13.9,<0.14.0"]
@@ -26,6 +35,66 @@ addopts = "-ra --import-mode=importlib"
 
 [dependency-groups]
 dev = [
+    "import-linter>=2.17",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
 ]
+
+# Dependency rules from docs/PROYECTO.md ("Reglas de dependencia"). Only modules that
+# exist today have contracts; each phase adds the contracts for the modules it creates.
+[tool.importlinter]
+root_package = "autoprice_copilot"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "schema and config import nothing from the project"
+type = "forbidden"
+source_modules = ["autoprice_copilot.schema", "autoprice_copilot.config"]
+forbidden_modules = [
+    "autoprice_copilot.data",
+    "autoprice_copilot.pricing",
+    "autoprice_copilot.wiring",
+]
+
+[[tool.importlinter.contracts]]
+name = "schema and config are independent of each other"
+type = "independence"
+modules = ["autoprice_copilot.schema", "autoprice_copilot.config"]
+
+[[tool.importlinter.contracts]]
+name = "adapters (data, pricing) are independent of each other"
+type = "independence"
+modules = ["autoprice_copilot.data", "autoprice_copilot.pricing"]
+
+[[tool.importlinter.contracts]]
+name = "adapters do not import the composition root"
+type = "forbidden"
+source_modules = ["autoprice_copilot.data", "autoprice_copilot.pricing"]
+forbidden_modules = ["autoprice_copilot.wiring"]
+
+[[tool.importlinter.contracts]]
+name = "sklearn and joblib are imported directly only by the baseline adapter"
+type = "forbidden"
+source_modules = [
+    "autoprice_copilot.schema",
+    "autoprice_copilot.config",
+    "autoprice_copilot.data",
+    "autoprice_copilot.wiring",
+    "autoprice_copilot.pricing.base",
+    "autoprice_copilot.pricing.radar",
+]
+forbidden_modules = ["sklearn", "joblib"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "datasets (Hugging Face) is imported directly only by the data mapping module"
+type = "forbidden"
+source_modules = [
+    "autoprice_copilot.schema",
+    "autoprice_copilot.config",
+    "autoprice_copilot.data.storage",
+    "autoprice_copilot.pricing",
+    "autoprice_copilot.wiring",
+]
+forbidden_modules = ["datasets"]
+allow_indirect_imports = true

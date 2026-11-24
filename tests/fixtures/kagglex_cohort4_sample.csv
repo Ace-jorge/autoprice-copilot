@@ -1,0 +1,31 @@
+id,brand,model,model_year,milage,fuel_type,engine,transmission,ext_col,int_col,accident,clean_title,target
+1,Toyota,Camry SE,2019,42000,Gasoline,2.5L I4 16V GDI DOHC,8-Speed A/T,White,Black,None reported,Yes,21500
+2,Toyota,Corolla LE,2016,88000,Gasoline,1.8L I4 16V MPFI DOHC,CVT Transmission,Silver,Gray,None reported,Yes,12900
+3,Toyota,RAV4 XLE,2021,25000,Hybrid,2.5L I4 16V GDI DOHC Hybrid,Automatic CVT,Blue,Black,None reported,Yes,31000
+4,Honda,Civic EX,2018,51000,Gasoline,2.0L I4 16V MPFI DOHC,CVT-F,Black,Black,None reported,Yes,17800
+5,Honda,Accord Sport,2020,33000,Gasoline,1.5L I4 16V GDI DOHC Turbo,10-Speed A/T,Red,Black,At least 1 accident or damage reported,Yes,23400
+6,Honda,Civic Si,2015,97000,Gasoline,2.4L I4 16V MPFI DOHC,6-Speed M/T,White,Black,None reported,Yes,13200
+7,Ford,F-150 XLT,2017,76000,Gasoline,3.5L V6 24V PDI DOHC Twin Turbo,10-Speed Automatic,Gray,Gray,None reported,Yes,29900
+8,Ford,Mustang GT,2014,64000,Gasoline,5.0L V8 32V MPFI DOHC,6 Speed Mt,Yellow,Black,None reported,Yes,22000
+9,Ford,Escape SE,2019,58000,E85 Flex Fuel,1.5L I3 12V GDI DOHC Turbo,6-Speed A/T,Blue,Black,None reported,Yes,15600
+10,Chevrolet,Silverado 1500 LT,2018,81000,E85 Flex Fuel,5.3L V8 16V GDI OHV,Transmission w/Dual Shift Mode,Black,Gray,None reported,Yes,27500
+11,Chevrolet,Malibu LS,2016,104000,Gasoline,1.5L I4 16V GDI DOHC Turbo,A/T,White,Gray,At least 1 accident or damage reported,Yes,9800
+12,Chevrolet,Camaro 1SS,2012,72000,Gasoline,6.2L V8 16V MPFI OHV,6-Speed Manual,Red,Black,None reported,Yes,21000
+13,BMW,X3 xDrive30i,2018,50000,Gasoline,2.0L I4 16V GDI DOHC Turbo,Transmission w/Dual Shift Mode,White,Black,None reported,Yes,28000
+14,BMW,330i xDrive,2020,29000,Gasoline,2.0L I4 16V GDI DOHC Turbo,8-Speed Automatic,Gray,Red,None reported,Yes,33500
+15,BMW,M3 Base,2016,45000,Gasoline,3.0L I6 24V GDI DOHC Twin Turbo,6 Speed At/Mt,Blue,Black,None reported,Yes,41000
+16,Mercedes-Benz,C-Class C 300,2019,38000,Gasoline,2.0L I4 16V GDI DOHC Turbo,9-Speed A/T,Black,Beige,None reported,Yes,30500
+17,Mercedes-Benz,GLE 350 Base,2017,69000,Gasoline,3.5L V6 24V GDI DOHC,7-Speed A/T,Silver,Black,None reported,Yes,29000
+18,Mercedes-Benz,Sprinter 2500 High Roof,2015,121000,Diesel,3.0L V6 24V DDI DOHC Turbo Diesel,Transmission Overdrive Switch,White,Gray,None reported,Yes,26000
+19,Tesla,Model 3 Long Range,2021,22000,–,Electric Motor,1-Speed A/T,White,White,None reported,Yes,38000
+20,Tesla,Model Y Performance,2022,15000,,Electric Motor,A/T,Black,Black,None reported,Yes,47000
+21,Nissan,Versa SV,2017,63000,Gasoline,1.6L I4 16V MPFI DOHC,CVT Transmission,Silver,Black,None reported,Yes,9900
+22,Nissan,Altima 2.5 S,2019,47000,Gasoline,2.5L I4 16V GDI DOHC,Automatic,Gray,Black,None reported,Yes,16500
+23,Nissan,370Z Touring,2013,58000,Gasoline,3.7L V6 24V MPFI DOHC,7-Speed M/T,Orange,Black,None reported,Yes,19500
+24,Jeep,Wrangler Unlimited Sport,2020,40000,Gasoline,3.6L V6 24V MPFI DOHC,8-Speed A/T,Green,Black,None reported,Yes,32000
+25,Jeep,Grand Cherokee Limited,2016,92000,Gasoline,3.6L V6 24V MPFI DOHC,8-SPEED AT,Black,Brown,At least 1 accident or damage reported,Yes,17000
+26,Kia,Telluride EX,2021,30000,Gasoline,3.8L V6 24V GDI DOHC,8-Speed Automatic,Blue,Black,None reported,Yes,36500
+27,Kia,Soul Base,2015,99000,not supported,1.6L I4 16V GDI DOHC,6-Speed,White,Black,None reported,Yes,7200
+28,Lexus,RX 350 Base,2018,61000,Gasoline,3.5L V6 24V PDI DOHC,8-Speed A/T,White,Tan,None reported,Yes,30000
+29,Porsche,911 Carrera S,2017,24000,Gasoline,3.0L H6 24V GDI DOHC Twin Turbo,7-Speed DCT Automatic,Gray,Black,None reported,Yes,89000
+30,Mazda,MX-5 Miata Club,2019,18000,Gasoline,2.0L I4 16V GDI DOHC,–,Red,Black,None reported,Yes,24500

@@ -4,6 +4,11 @@ The whole application works only with these models, never with raw dataset
 columns. Each data source gets its own mapping into ``CarListing``; source
 quirks (e.g. miles to km, raw transmission labels) are handled in that
 mapping, not here. This module only validates the final, normalized shape.
+
+``CarFeatures`` is what is known about a car *without* its price (the input of
+a price model). ``CarListing`` is a real listing: the same features plus the
+asking price. Because ``CarListing`` inherits from ``CarFeatures``, a listing
+can be passed anywhere features are expected.
 """
 
 import datetime
@@ -19,8 +24,8 @@ Transmission = Literal["manual", "automatic", "other"]
 Currency = Literal["USD", "MXN"]
 
 
-class CarListing(BaseModel):
-    """A used-car listing in the project's normalized schema."""
+class CarFeatures(BaseModel):
+    """What is known about a car without knowing its price."""
 
     model_config = ConfigDict(extra="forbid", frozen=True, str_strip_whitespace=True)
 
@@ -33,9 +38,6 @@ class CarListing(BaseModel):
     fuel_type: str | None = None
     city: str | None = None
     cosmetic_condition: str | None = None
-    price: float = Field(gt=0, allow_inf_nan=False)
-    currency: Currency
-    source: NonEmptyStr
 
     @field_validator("version", "fuel_type", "city", "cosmetic_condition", mode="before")
     @classmethod
@@ -53,3 +55,11 @@ class CarListing(BaseModel):
         if not MIN_YEAR <= value <= max_year:
             raise ValueError(f"year must be between {MIN_YEAR} and {max_year}")
         return value
+
+
+class CarListing(CarFeatures):
+    """A used-car listing in the project's normalized schema: features plus price."""
+
+    price: float = Field(gt=0, allow_inf_nan=False)
+    currency: Currency
+    source: NonEmptyStr
