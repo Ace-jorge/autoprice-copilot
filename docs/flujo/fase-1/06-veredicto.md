@@ -75,3 +75,61 @@ Quedan tres ajustes pequeños (instrucciones 1 a 3). Ninguno rompe una regla de 
 - Mejorar el R², filtrar atípicos, ajustar hiperparámetros o usar `accident`/`clean_title`.
 - Silenciar el log HTTP de `datasets`.
 - Cualquier cosa de la fase 2 en adelante: tools, function calling, proveedores, RAG, agente, MCP, API.
+
+---
+
+## Ronda 2
+
+> Cambios revisados: `702048e..e20d597` (6 commits). Código: `wiring.py`, `tests/test_pricing_baseline.py` y `pyproject.toml`. Documentos: `04-implementacion.md` (sección "Correcciones (ronda 2)") y `05-revision-codigo-antigravity.md` (sección "Ronda 2", todavía sin commit en la copia de trabajo).
+
+### 1. Veredicto
+
+**APROBADO**
+
+Las tres instrucciones de la ronda 1 se cumplieron tal como se pidieron, y no se tocó nada fuera de alcance (O2 y C3 siguen intactos).
+
+- **`wiring.py`** nombra las dos opciones y termina con `ValueError`.
+- **El caso `no-pipeline`** parte del artefacto real con `{**vars(model), "pipeline": None}`, sin copiar campos a mano. El desarrollador además probó que ese caso ejercita la rama correcta: desactivó la comprobación y solo falló ese caso.
+- **El contrato de `datasets`** ahora cubre `data.storage`, y está demostrado que se rompe si `storage.py` importa `datasets`.
+
+La fase 1 puede entrar a `main`.
+
+### 2. PR, CI y verificación local
+
+| Verificación | Resultado |
+|---|---|
+| PR | **#1**, `fase-1-datos-precio` → `main`, abierto, `MERGEABLE`, head `e20d597` (igual a `origin/fase-1-datos-precio`) |
+| CI del PR (`gh pr checks 1`) | **Verde**: 4 de 4 jobs `pass` (Python 3.11 y 3.12, eventos `push` y `pull_request`) sobre `e20d597` |
+| Descripción del PR | Sin cambios desde la ronda 1: completa, sin rutas locales ni secretos |
+| `uv run pytest` | **118 passed** (117 + el caso `no-pipeline`) |
+| `uv run ruff check .` | All checks passed! |
+| `uv run ruff format --check .` | 22 files already formatted |
+| `uv run lint-imports` | **6 kept, 0 broken** |
+| Secretos y rutas en `702048e..e20d597` | Ninguna coincidencia real: solo el texto de los reportes `05` y `06`, que describe la búsqueda |
+
+### 3. Observaciones del revisor (ronda 2)
+
+| # | Observación | Decisión | Razón |
+|---|---|---|---|
+| — | Instrucciones 1 a 5 de la ronda 1 cumplidas, sin bloqueantes, recomendados ni opcionales | **Aceptada** | Lo confirmé leyendo el diff y corriendo las verificaciones (sección 2). |
+| — | Confirmar que el CI de `e20d597` sigue en verde antes del merge | **Aceptada y resuelta** | Verde en los 4 jobs. El commit de la instrucción 1 de abajo vuelve a disparar el CI, así que se espera ese resultado antes de mergear. |
+
+#### Observaciones propias del coordinador
+
+| # | Observación | Decisión |
+|---|---|---|
+| C6 | `vars(model)` funciona porque `BaselinePriceModel` es un `dataclass` sin `slots`. Si algún día se le agregan `slots=True`, la prueba fallaría de forma evidente (no en silencio). | Sin acción. |
+| C7 | La ronda 2 de `05-revision-codigo-antigravity.md` y esta ronda de `06-veredicto.md` no están en la rama. | Deben entrar al PR antes del merge (instrucción 1). |
+
+### 4. Instrucciones para el desarrollador
+
+1. Haz commit de `docs/flujo/fase-1/05-revision-codigo-antigravity.md` (ronda 2) y `docs/flujo/fase-1/06-veredicto.md` (ronda 2) **sin modificarlos**, por ejemplo con `docs: add phase 1 round 2 review and approval`, y súbelos al PR #1.
+2. Espera a que el CI del PR #1 esté en **verde** en el nuevo head (Python 3.11 y 3.12). Si algo sale en rojo, **no mergees**: repórtalo.
+3. Con el CI en verde, mergea el PR #1 a `main` con **merge commit** y borra la rama (`gh pr merge 1 --merge --delete-branch`). Nada de squash, rebase ni `--force`.
+4. Después del merge: `git checkout main`, `git pull`, y confirma que `uv run pytest`, `uv run ruff check .` y `uv run lint-imports` pasan en `main`. Informa al usuario el hash del merge commit.
+5. No empieces nada de la fase 2.
+
+### 5. Fuera de alcance
+
+- Lo mismo que en la ronda 1: `_describe` con `loc` vacío (O2), una excepción propia para `load_listings` (C3), mejorar el R², filtrar atípicos o usar `accident`/`clean_title`, y silenciar el log de `datasets`.
+- Todo lo de la fase 2 en adelante: tools, function calling, proveedores de LLM, RAG, agente, MCP, API. La fase 2 empieza con `/fase-plan 2`.

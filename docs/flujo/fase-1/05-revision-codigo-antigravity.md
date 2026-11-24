@@ -63,3 +63,39 @@ Ninguno.
 ### O3. Confirmación en GitHub del PR #1 y del CI del último commit
 - **Contexto:** Desde este entorno local sin acceso a la API de GitHub (`gh` no puede leer su configuración fuera del workspace) no fue posible inspeccionar directamente el cuerpo del PR #1 ni el estado final del CI tras el último commit de documentación (`702048e`).
 - **Qué propongo:** Que el coordinador o el usuario confirmen en GitHub que la descripción del PR #1 no contiene rutas locales ni secretos y que ambos jobs (Python 3.11 y 3.12) del último commit están en verde antes del merge.
+
+
+---
+
+## Ronda 2
+
+> Revisor: Antigravity.
+> Cambios revisados: `702048e..e20d597` (`git diff 702048e..HEAD`, 6 commits, 7 archivos) sobre la rama `fase-1-datos-precio`.
+> Documentos consultados: `docs/flujo/fase-1/06-veredicto.md` (ronda 1), `docs/flujo/fase-1/04-implementacion.md` (sección "Correcciones (ronda 2)"), `docs/explicaciones/fase-1.md`, `src/autoprice_copilot/wiring.py`, `tests/test_pricing_baseline.py` y `pyproject.toml`.
+
+### Verificación ejecutada localmente
+
+- `uv run ruff check .` → `All checks passed!`
+- `uv run ruff format --check .` → `22 files already formatted`
+- `uv run lint-imports` → `Contracts: 6 kept, 0 broken.` (incluido el contrato actualizado `datasets (Hugging Face) is imported directly only by the data mapping module`)
+- `HF_HUB_OFFLINE=1 HF_DATASETS_OFFLINE=1 uv run pytest -q -W error` → `118 passed` (sin red, sin llaves y sin advertencias)
+- Búsqueda de secretos y rutas absolutas en `git diff 702048e..HEAD`: sin coincidencias reales (solo el texto de los propios reportes `05` y `06`). Ningún archivo protegido modificado.
+
+### Confirmación de las instrucciones de `06-veredicto.md` (ronda 1)
+
+1. **`wiring.py` (R1):** `build_price_model` comprueba explícitamente `"radar"` y `"baseline"` y termina con `raise ValueError(f"Unsupported price model: {settings.price_model!r}")`. `docs/explicaciones/fase-1.md` se actualizó para mantenerse fiel al código. Cumplida.
+2. **Prueba de `load` (R2):** `test_load_rejects_files_that_are_not_a_baseline_model` añade el caso `no-pipeline` con `lambda model: {**vars(model), "pipeline": None}` (sin copiar campos a mano) y `04-implementacion.md` documenta la comprobación de que ejercita la rama de `isinstance(artifact["pipeline"], TransformedTargetRegressor)`. Cumplida.
+3. **Contrato de `import-linter` (O1):** `pyproject.toml` agrega `"autoprice_copilot.data.storage"` a `source_modules` y renombra el contrato a `datasets (Hugging Face) is imported directly only by the data mapping module`. `04-implementacion.md` incluye la prueba `BROKEN` con `import datasets` en `storage.py`. Cumplida.
+4. **Flujo y documentación (instrucciones 4 y 5):** `05-revision-codigo-antigravity.md` y `06-veredicto.md` se añadieron en `43303bb` sin alterarlos; `04-implementacion.md` agrega la sección "Correcciones (ronda 2)" sin borrar la ronda 1 y reporta el CI en verde en `3b68bed`. No se tocaron O2 ni C3 (fuera de alcance). Cumplida.
+
+### Bloqueantes
+
+Ninguno.
+
+### Recomendados
+
+Ninguno.
+
+### Opcionales
+
+Ninguno. (Solo confirmar en GitHub que el último commit de documentación `e20d597` mantiene los checks del PR #1 en verde antes del merge.)
