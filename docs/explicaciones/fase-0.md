@@ -154,7 +154,9 @@ steps:
 Porque los datos reales vienen sucios: precios en 0, kilometrajes negativos, columnas con otros nombres. Si un dato malo entra, el error aparece mucho después (en la regresión o en una respuesta del LLM) y cuesta encontrarlo. Validar en la entrada hace que falle en el punto exacto y con un mensaje claro. Ejemplo concreto: sin `allow_inf_nan=False`, un precio infinito pasaría la regla `> 0`.
 
 **3. ¿Qué significa `extra="forbid"` y por qué lo usaste?**
-Que el modelo rechaza cualquier campo que no esté declarado. Lo usé para hacer cumplir una regla de arquitectura: el resto de la app solo trabaja con `CarListing`, nunca con columnas crudas. Si un mapeo se equivoca y pasa `odometer` en vez de `mileage_km`, falla de inmediato en lugar de perder el dato en silencio.
+Que el modelo rechaza cualquier campo que no esté declarado. Por defecto Pydantic hace lo contrario: **ignora** los campos que no conoce, sin avisar. Lo usé para hacer cumplir una regla de arquitectura: el resto de la app solo trabaja con `CarListing`, nunca con columnas crudas.
+
+Donde más ayuda es en los campos **opcionales**. Si un mapeo se equivoca y pasa `ciudad="Puebla"` en vez de `city="Puebla"`, sin `forbid` Pydantic descartaría `ciudad` en silencio y `city` quedaría en `None`: el dato se pierde y nadie se entera. Con `forbid`, falla de inmediato y señala el campo mal nombrado. (Con un campo obligatorio, como pasar `odometer` en vez de `mileage_km`, fallaría de todas formas porque falta `mileage_km`.)
 
 **4. Tu CI prueba Python 3.11 y 3.12. ¿Cómo sabes que de verdad corre en 3.11?**
 Porque `uv` respeta `.python-version` (que dice 3.12) a menos que lo fuerces. Por eso paso la versión de la matriz en la variable `UV_PYTHON` y agregué un paso que imprime `python --version`. En local lo comprobé con `UV_PYTHON=3.11`: uv descargó 3.11.18 y las 29 pruebas pasaron. Sin eso, decir "soporta 3.11+" sería una afirmación no verificada.
