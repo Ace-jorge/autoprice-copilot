@@ -1,0 +1,148 @@
+# Fase 0 — Implementación
+
+> Autor: desarrollador (Claude Code). Rama: `fase-0-esqueleto` (desde `main` en `f1e8c7c`).
+> Base: `01-plan.md` + cambios de `03-decision.md` (APROBADO CON CAMBIOS).
+
+## Qué hice
+
+Commits de la rama, en orden:
+
+| Commit | Contenido |
+|---|---|
+| `135d4dd` `chore: fix .gitignore encoding and ignore env variants` | **Primer commit** (decisión R2a). `.gitignore` reescrito en UTF‑8 sin BOM y LF. Agrega `.env.*`, `!.env.example`, `.pytest_cache/`, `.ruff_cache/`, `dist/`, `*.egg-info/`. |
+| `9530feb` `chore: add uv project, tooling config and minimal READMEs` | `pyproject.toml` (backend `uv_build`, `requires-python >=3.11`, runtime solo `pydantic>=2`, grupo `dev` con `pytest` y `ruff`, config de ruff y pytest), `uv.lock`, `.python-version` (`3.12`), `src/autoprice_copilot/__init__.py`, `README.md`, `README.es.md`. |
+| `56acea2` `feat(schema): add CarListing model` | `src/autoprice_copilot/schema.py`. |
+| `bc9cae0` `test(schema): cover CarListing validation` | `tests/test_schema.py` (29 pruebas). |
+| `694a637` `ci: add GitHub Actions workflow` | `.github/workflows/ci.yml`. |
+| `94ba6d5` `chore: add .env.example` | Plantilla de variables, exactamente las de la decisión 9 del plan. |
+| (este commit) `docs: add phase 0 implementation notes and explanation` | Este archivo y `docs/explicaciones/fase-0.md`. |
+
+### Checklist contra `03-decision.md` §5
+
+1. Rama `fase-0-esqueleto` desde `main` ✅ (después de que `uv` se instaló y de que `CLAUDE.md`, `docs/` y `.agents/` quedaron en `main` en `379ccdd`).
+2. `.gitignore` primero, sin BOM, LF, con todas las entradas pedidas ✅ (salidas abajo).
+3. `pyproject.toml`, `uv.lock`, `.python-version` según decisiones 1, 2, 3, 4, 6 y 7 ✅. Sin dependencias extra.
+4. `schema.py` según decisión 5 + `price` con `allow_inf_nan=False` ✅. Campos y tipos idénticos a la tabla (ver nota sobre el cambio de spec más abajo). Sin normalizar transmisión ni convertir millas.
+5. Pruebas: todo el plan de pruebas + `inf`/`nan`, `city="   "` → `None`, fronteras (`mileage_km=0`, `year=1900`, `year=año actual + 1`), `hash()`, `model=""` y `source=""`, año actual calculado con `datetime.date.today().year` ✅.
+6. CI: `permissions: contents: read`, matriz 3.11/3.12 con `UV_PYTHON` a nivel de job, `setup-uv` con `enable-cache: true` sin `cache-dependency-glob`, pasos en el orden pedido, sin secretos, sin `--no-sync` ✅.
+7. `.env.example` con `GOOGLE_API_KEY` ✅.
+8. READMEs mínimos y honestos (C4) ✅.
+9. Código, comentarios, docstrings y nombres de pruebas en inglés ✅.
+10. Salidas locales pegadas abajo ✅.
+11. CI remoto: **la rama no se ha subido** (ver "Resultado de las pruebas").
+12. Este archivo y `docs/explicaciones/fase-0.md` ✅.
+13. No se tocaron `CLAUDE.md`, `docs/PROYECTO.md`, `.claude/` ni `.agents/` ✅.
+
+### Verificación del `.gitignore` (instrucción 2)
+
+```text
+$ head -c 3 .gitignore | od -c
+0000000   #       S
+0000003
+```
+No aparece `357 273 277` (el BOM). `file .gitignore` → `ASCII text`.
+
+```text
+$ git check-ignore -v .env .env.local
+.gitignore:2:.env	.env
+.gitignore:3:.env.*	.env.local
+exit=0          # los dos ignorados
+
+$ git check-ignore .env.example
+exit=1          # NO ignorado
+```
+
+Nota: con `-v`, `git check-ignore -v .env.example` imprime la regla `.gitignore:4:!.env.example` y sale con código 0, porque `-v` muestra también las reglas de excepción (`!`). La comprobación correcta de "no ignorado" es sin `-v`, que sale con 1. Las pruebas se hicieron con archivos vacíos temporales (`.env.local`, `.env.example`) que se borraron después; no se leyó `.env`.
+
+## Qué cambió respecto al plan y por qué
+
+1. **`uv` lo instaló el agente, no el usuario.** La decisión R5a dice que lo instala el usuario. El usuario me lo pidió explícitamente ("instala uv con winget") y se instaló con `winget install --id=astral-sh.uv -e` (uv 0.13.9). Resultado igual al que pedía la decisión.
+2. **Los READMEs entraron en el commit de tooling**, no en un commit `docs:` al final como decía el plan. `pyproject.toml` declara `readme = "README.md"` y `uv_build` falla al construir el paquete si el archivo no existe, así que tienen que llegar juntos para que cada commit sea instalable.
+3. **`fail-fast: false` en la matriz del CI.** No estaba en el plan. Sin él, si el job 3.11 falla GitHub cancela el 3.12 y no se puede reportar el resultado de **ambos** jobs, que es lo que pide la instrucción 11. Es una línea.
+4. **Versiones de las acciones:** `actions/checkout@v7` y `astral-sh/setup-uv@v10`, las últimas *major* publicadas (consultadas con `gh api .../releases/latest`: `v7.0.1` y `v10.4.0`).
+5. **Cotas de las dependencias de desarrollo:** `uv add --dev pytest ruff` escribió `pytest>=9.2.0` y `ruff>=0.17.6`. Las versiones exactas igual las fija `uv.lock`.
+6. **`authors` sin correo:** `uv init` pone el correo de `git config`; lo dejé solo con el nombre (`Ace-jorge`) para no publicar el correo en un repo público.
+7. **Advertencia del campo `model` (C3):** no apareció. Corrí `uv run pytest -W error` (las advertencias se convierten en errores) y pasaron las 29 pruebas. Por eso **no** se usó `protected_namespaces=()`.
+
+## Riesgos y dudas
+
+1. **Cambio en la especificación después de la decisión (`f1e8c7c`, "split CarFeatures from CarListing").** `docs/PROYECTO.md` ahora define `CarFeatures` (sin precio) y `CarListing(CarFeatures)` (con `price`, `currency`, `source`). La propia tabla de fases dice que la fase 1 hace ese ajuste *"si la fase 0 solo creó `CarListing`"*. Como la decisión aprobada pide implementar el plan tal como está, **la fase 0 crea solo `CarListing` plano**, con los mismos campos, tipos y reglas que tendrá la suma de los dos modelos. La separación queda para la fase 1. Esto además resuelve la observación O1 de la decisión.
+2. **ruff 0.17 también revisa los `.md`.** `ruff format --check .` revisa 22 archivos y no 3, porque esta versión formatea los bloques de código Python dentro de Markdown (incluye `CLAUDE.md`, `docs/PROYECTO.md`, `.claude/` y `.agents/`). Hoy todos pasan. Riesgos: (a) un bloque de Python mal formateado en cualquier `.md` hace fallar el CI; (b) correr `uv run ruff format .` sin `--check` podría reescribir archivos que el desarrollador no debe tocar. No cambié la configuración porque no estaba aprobado. Si se quiere limitar ruff a `.py`, se agrega `extend-exclude = ["*.md"]` en `[tool.ruff]`. Lo decide el coordinador.
+3. **Finales de línea.** `core.autocrlf=true` en esta máquina: git guarda LF en el repositorio pero puede reescribir los archivos con CRLF en la copia de trabajo al hacer checkout. El repositorio (lo que ve el CI) tiene `.gitignore` en LF. No agregué `.gitattributes` porque no estaba en el plan.
+
+## Cómo correrlo (Windows / PowerShell)
+
+Si la terminal se abrió antes de instalar `uv`, ciérrala y abre una nueva.
+
+```powershell
+cd C:\Users\linkp\proyectos\autoprice-copilot
+git switch fase-0-esqueleto
+uv sync --locked
+uv run python --version
+uv run ruff check .
+uv run ruff format --check .
+uv run pytest
+```
+
+Para simular el job de Python 3.11 del CI sin tocar el `.venv` del proyecto:
+
+```powershell
+$env:UV_PYTHON = "3.11"
+$env:UV_PROJECT_ENVIRONMENT = "$env:TEMP\autoprice-venv311"
+uv sync --locked
+uv run python --version
+uv run pytest
+Remove-Item Env:UV_PYTHON, Env:UV_PROJECT_ENVIRONMENT
+```
+
+## Resultado de las pruebas
+
+### Local, Python 3.12 (el de `.python-version`)
+
+```text
+$ uv --version
+uv 0.13.9 (6b2d39dcc 2026-11-17 x86_64-pc-windows-msvc)
+
+$ uv sync --locked
+Resolved 13 packages in 1ms
+Checked 13 packages in 3ms
+
+$ uv run python --version
+Python 3.12.10
+
+$ uv run ruff check .
+All checks passed!
+
+$ uv run ruff format --check .
+22 files already formatted   # 20 antes de agregar los dos .md de esta fase
+
+$ uv run pytest
+============================= test session starts =============================
+platform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0
+rootdir: C:\Users\linkp\proyectos\autoprice-copilot
+configfile: pyproject.toml
+testpaths: tests
+collected 29 items
+
+tests\test_schema.py .............................                       [100%]
+
+============================= 29 passed in 0.22s ==============================
+```
+
+### Local, Python 3.11 (simulando el job 3.11 con `UV_PYTHON=3.11`)
+
+```text
+$ uv sync --locked
+Using CPython 3.11.18
+Installed 13 packages
+$ uv run python --version
+Python 3.11.18
+$ uv run pytest -q
+29 passed in 2.39s
+```
+
+Esto confirma que `UV_PYTHON` sí le gana a `.python-version` (observación B1).
+
+### CI en GitHub
+
+**No se ha ejecutado: la rama `fase-0-esqueleto` no se subió a `origin`.** Cuando el usuario haga `git push -u origin fase-0-esqueleto`, el workflow corre los dos jobs; hay que anotar aquí el resultado de cada uno y su línea de `python --version` (instrucción 11).
