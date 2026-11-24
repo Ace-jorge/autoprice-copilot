@@ -222,4 +222,14 @@ Remove-Item Env:PRICE_MODEL
 
 ## PR y CI
 
-PR_Y_CI_PENDIENTE
+- **PR:** #1, `fase-1-datos-precio` → `main` (https://github.com/Ace-jorge/autoprice-copilot/pull/1). Sin merge: espera `/revisa-codigo` y `06-veredicto.md`.
+- **CI del PR** (evento `pull_request`, run `45333404320`, commit `d015348`): **verde en los dos jobs**.
+
+| Job | `Show Python version` | `ruff check` | `ruff format --check` | `lint-imports` | `pytest` | Tiempo |
+|---|---|---|---|---|---|---|
+| Python 3.11 | `Python 3.11.18` | All checks passed! | 22 files already formatted | 6 kept, 0 broken | 117 passed | 19 s |
+| Python 3.12 | `Python 3.12.16` | All checks passed! | 22 files already formatted | 6 kept, 0 broken | 117 passed | 20 s |
+
+La corrida del `push` a la rama (run `45333363780`) también quedó en verde en los dos jobs. El riesgo 2 (tiempo del CI) no se materializó: cada job tarda unos 20 s con la caché de `setup-uv`.
+
+Este commit (solo documentación) vuelve a disparar el CI; su resultado se ve en el PR.
