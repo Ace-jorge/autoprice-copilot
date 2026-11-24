@@ -1,6 +1,6 @@
 # AutoPrice Copilot
 
-> 🚧 **Work in progress.** This repository is being built phase by phase. Only the project skeleton and the data schema exist today.
+> 🚧 **Work in progress.** This repository is being built phase by phase. Today it has the data schema, a dataset downloaded from Hugging Face and a baseline price model.
 
 AutoPrice Copilot will be an AI assistant that answers questions about used cars (fair price, comparison with similar listings, technical questions about models), aimed at the Mexican market. It is planned as the conversational layer of AutoPrice Radar, a separate ML project for car valuation.
 
@@ -8,8 +8,13 @@ AutoPrice Copilot will be an AI assistant that answers questions about used cars
 
 ## What exists today
 
-- `src/autoprice_copilot/schema.py`: the `CarListing` data model (Pydantic) with its validations and tests.
-- Tooling: `uv`, `ruff`, `pytest` and a GitHub Actions CI that runs them on Python 3.11 and 3.12.
+- `schema.py`: `CarFeatures` (a car without its price) and `CarListing` (features + price), shared with AutoPrice Radar.
+- `data/`: mapping of the Hugging Face dataset [`vumichien/kagglex-cohort4`](https://huggingface.co/datasets/vumichien/kagglex-cohort4) to `CarListing`.
+- `pricing/`: the `PriceModel` interface, a scikit-learn baseline and a stub where the AutoPrice Radar model will plug in.
+- `config.py` (settings from environment variables) and `wiring.py` (picks the price model).
+- CI on Python 3.11 and 3.12: `ruff`, `import-linter` (architecture rules) and `pytest`.
+
+**About the data:** US data used as a proxy; the schema is ready for Mexican data from AutoPrice Radar. Prices are in USD, never converted to pesos. The license (`apache-2.0`) is the one declared on the dataset card, and the card does not document where the data comes from. Details, assumptions and metrics: [`docs/DATOS.md`](docs/DATOS.md).
 
 ## Setup
 
@@ -20,6 +25,14 @@ uv sync
 uv run pytest
 uv run ruff check .
 uv run ruff format --check .
+uv run lint-imports
 ```
 
-Copy `.env.example` to `.env` when later phases need API keys. No keys are needed to run the tests.
+Download the data and train the baseline (needs internet, no API keys):
+
+```bash
+uv run python scripts/download_data.py
+uv run python scripts/train_price_model.py
+```
+
+Settings are read only from environment variables (see `.env.example`). To use a local `.env` file: `uv run --env-file .env <command>`. No keys are needed to run the tests.
