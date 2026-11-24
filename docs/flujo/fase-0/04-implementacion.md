@@ -205,4 +205,24 @@ El número de pruebas sigue en 29: el cambio del punto 2 agrega `assert` dentro 
 
 ### CI en GitHub (punto 6)
 
-**Pendiente: la rama todavía no se sube a `origin`.** Según el veredicto, la sube el usuario con `git push -u origin fase-0-esqueleto`. Después hay que anotar aquí, para cada job (3.11 y 3.12), si quedó en verde y la línea que imprimió `Show Python version`. Sin esto la fase no se aprueba.
+El usuario pidió subir la rama y se subió con `git push -u origin fase-0-esqueleto`.
+
+**Primera corrida: falló** ([run 45301596483](https://github.com/Ace-jorge/autoprice-copilot/actions/runs/45301596483), commit `4306e35`). Los dos jobs fallaron en "Set up job", antes de ejecutar cualquier paso:
+
+```text
+##[error]Unable to resolve action `astral-sh/setup-uv@v10`, unable to find version `v10`
+```
+
+- **Causa:** `astral-sh/setup-uv` no publica una etiqueta flotante de versión mayor (`v10`), solo etiquetas exactas (`v10.0.0` … `v10.4.0`); se comprobó con `gh api repos/astral-sh/setup-uv/git/matching-refs/tags/v10`. En la ronda 1 se usó `@v10` suponiendo que existía, como sí pasa con `actions/checkout@v7`. Justo es lo que el coordinador quería verificar con la corrida real (O2).
+- **Corrección:** `astral-sh/setup-uv@v10.4.0` (la última publicada), con un comentario en el workflow que explica por qué va con versión exacta. Commit `c78948a` `fix(ci): pin setup-uv to an exact release tag`. `actions/checkout@v7` se deja igual porque esa etiqueta sí existe.
+
+**Segunda corrida: en verde** ([run 45301709753](https://github.com/Ace-jorge/autoprice-copilot/actions/runs/45301709753), commit `c78948a`).
+
+| Job | Resultado | `Show Python version` | ruff check | ruff format --check | pytest |
+|---|---|---|---|---|---|
+| Lint and tests (Python 3.11) | ✅ verde (10 s) | `Python 3.11.18` | `All checks passed!` | `3 files already formatted` | `29 passed in 0.23s` |
+| Lint and tests (Python 3.12) | ✅ verde (9 s) | `Python 3.12.16` | `All checks passed!` | `3 files already formatted` | `29 passed in 0.26s` |
+
+El job 3.11 imprime `3.11.18`, no 3.12: `UV_PYTHON` le gana a `.python-version` también en el CI (observación B1 de la decisión). El runner fue `ubuntu-latest` (imagen `ubuntu-26.04`) y la corrida no usó ningún secreto.
+
+Este último cambio a `04-implementacion.md` se sube en un commit `docs:` aparte; ese commit vuelve a disparar el CI, pero no toca código.
