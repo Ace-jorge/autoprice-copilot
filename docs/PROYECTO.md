@@ -6,7 +6,7 @@
 
 Construir un asistente de IA que responda preguntas sobre autos seminuevos (precio justo, comparación con autos similares, dudas técnicas de modelos), pensado para el mercado mexicano. Debe cubrir **de forma mínima pero funcional y defendible** este stack que piden vacantes de AI Engineer:
 
-Python · LLMs · Function Calling · RAG · Vector Database · AI Agents / Agentic AI · LangGraph · MCP (Model Context Protocol) · OpenAI · Anthropic Claude · Google Gemini · Amazon Bedrock · Google Vertex AI · Azure AI Foundry · NVIDIA NIM (DeepSeek)
+Python · LLMs · Function Calling · RAG · Vector Database · AI Agents / Agentic AI · LangGraph · MCP (Model Context Protocol) · OpenAI · Anthropic Claude · Google Gemini · Amazon Bedrock · Google Vertex AI · Azure AI Foundry · NVIDIA NIM (Nemotron)
 
 "Mínimo" significa: cada tecnología se usa de verdad en un flujo que funciona y tiene pruebas. No significa poner código muerto para que aparezca el nombre de la tecnología.
 
@@ -15,8 +15,8 @@ Este proyecto es la futura **capa conversacional de AutoPrice Radar**, un proyec
 ## Restricciones (no negociables)
 
 1. **Costo cero.**
-   - **Dos LLM en vivo que compiten entre sí: DeepSeek vía NVIDIA y Google Gemini (free tier).** Hasta la Fase 4 el proveedor por defecto es DeepSeek. En la Fase 4 se decide cuál queda por defecto según los resultados de la evaluación (ver "Comparación de proveedores").
-   - **DeepSeek vía NVIDIA** (build.nvidia.com, endpoint gratuito, API compatible con OpenAI en `https://integrate.api.nvidia.com/v1`, variable `NVIDIA_API_KEY`). Usa `langchain-nvidia-ai-endpoints` (`ChatNVIDIA`) o `ChatOpenAI` con `base_url`. Antes de fijar el modelo, **verifica en build.nvidia.com** cuál DeepSeek está como "Free Endpoint" y soporta tool calling (por ejemplo `deepseek-ai/deepseek-v3.1-terminus` o `deepseek-ai/deepseek-v3.2`). **No uses variantes "Speciale"**, porque no soportan tool calling. El ID del modelo va en configuración, nunca fijo en el código.
+   - **Dos LLM en vivo que compiten entre sí: un modelo vía NVIDIA NIM (hoy Nemotron) y Google Gemini (free tier).** Hasta la Fase 4 el proveedor por defecto es `nvidia_nim`. En la Fase 4 se decide cuál queda por defecto según los resultados de la evaluación (ver "Comparación de proveedores").
+   - **Modelo vía NVIDIA NIM** (build.nvidia.com, endpoint gratuito, API compatible con OpenAI en `https://integrate.api.nvidia.com/v1`, variable `NVIDIA_API_KEY`). Usa `langchain-nvidia-ai-endpoints` (`ChatNVIDIA`) o `ChatOpenAI` con `base_url`. Se usa un modelo con "Free Endpoint" y tool calling. Hoy (nov-2026) es Nemotron, porque NVIDIA retiró el endpoint gratuito de DeepSeek. El ID del modelo va en configuración, nunca fijo en el código.
    - **Google Gemini (free tier)**: verifica en la documentación oficial de Google qué modelo Gemini con tool calling está hoy en el free tier y ponlo en configuración.
    - Los embeddings se hacen **en local** (`sentence-transformers`, un modelo multilingüe porque las preguntas son en español).
    - Los demás proveedores (OpenAI, Anthropic, Bedrock, Vertex AI, Azure AI Foundry) se implementan como adaptadores configurables y se prueban con **mocks**.
@@ -39,7 +39,7 @@ En `src/autoprice_copilot/schema.py` se definen dos modelos Pydantic: las caract
 **`CarFeatures`**: lo que se sabe de un auto **sin conocer su precio**.
 
 | campo | tipo | obligatorio | nota |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `make` (marca) | str | sí | |
 | `model` (modelo) | str | sí | |
 | `version` | str | no | |
@@ -53,7 +53,7 @@ En `src/autoprice_copilot/schema.py` se definen dos modelos Pydantic: las caract
 **`CarListing(CarFeatures)`**: un anuncio real, que **hereda** todos los campos de `CarFeatures` y agrega:
 
 | campo | tipo | obligatorio | nota |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `price` | float | sí | > 0 |
 | `currency` | str | sí | `"USD"` o `"MXN"`, el que traiga el origen |
 | `source` | str | sí | id del dataset de origen |
@@ -81,9 +81,9 @@ En `src/autoprice_copilot/pricing/`:
 - **"No sé" antes que inventar:** si el retriever no encuentra nada relevante (umbral de similitud configurable) o las tools fallan, el agente lo dice. No inventa precios ni especificaciones. Esto se prueba con pruebas automáticas.
 - **Evaluación:** en `evals/preguntas.yaml` van de 15 a 20 preguntas con lo que se espera: qué tool debía usarse, si debía citar fuente y si debía responder "no sé". `scripts/run_evals.py` las corre contra el LLM real y genera `docs/EVALS.md` con aciertos por categoría. No corre en CI porque necesita llaves.
 
-## Comparación de proveedores (DeepSeek vs Gemini)
+## Comparación de proveedores (NVIDIA NIM vs Gemini)
 
-- `scripts/run_evals.py --providers nvidia_deepseek,gemini` corre **las mismas preguntas, con el mismo prompt de sistema y la misma temperatura (0)** contra ambos proveedores. Cada pregunta se repite 3 veces para medir consistencia.
+- `scripts/run_evals.py --providers nvidia_nim,gemini` corre **las mismas preguntas, con el mismo prompt de sistema y la misma temperatura (0)** contra ambos proveedores. Cada pregunta se repite 3 veces para medir consistencia.
 - Métricas por proveedor:
   - % de herramienta correcta elegida
   - % de llamadas a herramientas con argumentos válidos (que pasan la validación del esquema)
@@ -117,7 +117,7 @@ src/autoprice_copilot/
   wiring.py       # composition root: arma las implementaciones concretas según config y las inyecta
   data/           # mapeos dataset HF -> CarListing
   pricing/        # PriceModel (Protocol), BaselinePriceModel, AutoPriceRadarModel (stub)
-  providers/      # factory get_chat_model(provider): nvidia_deepseek (live), gemini (live), openai, anthropic, bedrock, vertex, azure_foundry; DEFAULT_PROVIDER + fallback
+  providers/      # factory get_chat_model(provider): nvidia_nim (live), gemini (live), openai, anthropic, bedrock, vertex, azure_foundry; DEFAULT_PROVIDER + fallback
   rag/            # ingesta (chunking + embeddings locales), retriever sobre Chroma con metadatos para citas
   tools/          # estimate_price, search_similar_listings, search_docs (function calling)
   agent/          # grafo LangGraph: decide herramienta -> ejecuta -> responde (con citas o "no sé"), memoria por sesión
@@ -149,7 +149,7 @@ El núcleo (las tools) no depende de nada externo. El LLM, el dataset, Chroma y 
               +-----------------+-----------------+
               v                 v                 v
  Puertos:  PriceModel      get_chat_model()    Retriever
- Adaptad.: Baseline,       DeepSeek, Gemini,   Chroma
+ Adaptad.: Baseline,       NVIDIA NIM, Gemini,   Chroma
            Radar (stub)    OpenAI, Claude...
 ```
 
@@ -161,7 +161,7 @@ El núcleo (las tools) no depende de nada externo. El LLM, el dataset, Chroma y 
 ### Reglas de dependencia (obligatorias)
 
 | Módulo | Puede importar del proyecto | No puede importar |
-|---|---|---|
+| --- | --- | --- |
 | `schema.py`, `config.py` | nada del proyecto | — |
 | `data/`, `pricing/`, `rag/`, `providers/` | `schema`, `config` | entre sí, ni nada de las capas de arriba |
 | `tools/` | `schema`, `config` y los **puertos** de `pricing/` y `rag/` | adaptadores concretos, `agent/`, `api/`, `mcp_server/`, `wiring` |
@@ -182,7 +182,7 @@ Estas reglas **se verifican automáticamente** con `import-linter` (contratos en
 ### Principios
 
 | Principio | Cómo se aplica aquí |
-|---|---|
+| --- | --- |
 | **KISS** | La solución más simple que cumpla la fase. Sin capas, patrones ni abstracciones que no se usen hoy. Si una regla de esta sección complica el código, gana KISS y se documenta la excepción en "Decisiones técnicas" del plan |
 | **DRY** | Cada tool se implementa una vez y la usan el agente, MCP y la API. El esquema se define una sola vez en `schema.py`. Los prompts de sistema viven en un solo archivo. Pero no se fuerza DRY con abstracciones prematuras: duplicar 3 líneas es mejor que una abstracción confusa |
 | **YAGNI** | Nada "por si acaso": el stub de Radar no se implementa hasta que exista el modelo; no se agregan proveedores, endpoints ni opciones fuera de la fase |
@@ -208,12 +208,12 @@ Estas reglas **se verifican automáticamente** con `import-linter` (contratos en
 ## Fases
 
 | Fase | Entregable | Tecnologías que cubre |
-|---|---|---|
+| --- | --- | --- |
 | 0 | Esqueleto, uv, ruff, pytest, CI, `.env.example`, `CLAUDE.md` del proyecto, `schema.py` | Python |
 | 1 | Ajustar `schema.py` a `CarFeatures` + `CarListing` (si la fase 0 solo creó `CarListing`) + `config.py` y `wiring.py` si no existen + contratos de `import-linter` en CI + `download_data.py` + mapeo a `CarListing` + `docs/DATOS.md` + `PriceModel` (recibe `CarFeatures`) y baseline con métricas | Datos (Hugging Face), ML |
-| 2 | Tools `estimate_price` y `search_similar_listings` con **function calling**, funcionando con **ambos** proveedores en vivo (DeepSeek vía NVIDIA y Gemini) a través de la misma factory | LLMs, Function Calling, NVIDIA NIM, Gemini |
+| 2 | Tools `estimate_price` y `search_similar_listings` con **function calling**, funcionando con **ambos** proveedores en vivo (NVIDIA NIM y Gemini) a través de la misma factory | LLMs, Function Calling, NVIDIA NIM, Gemini |
 | 3 | RAG: ingesta, embeddings locales, Chroma, tool `search_docs` con citas y umbral de "no sé" | RAG, Vector DB |
-| 4 | Agente en LangGraph con memoria y respaldo automático entre proveedores + `evals/` + `run_evals.py` + **comparación DeepSeek vs Gemini** + decisión del proveedor por defecto en `docs/EVALS.md` | LangGraph, AI Agents, Agentic AI, evaluación de LLMs |
+| 4 | Agente en LangGraph con memoria y respaldo automático entre proveedores + `evals/` + `run_evals.py` + **comparación NVIDIA NIM vs Gemini** + decisión del proveedor por defecto en `docs/EVALS.md` | LangGraph, AI Agents, Agentic AI, evaluación de LLMs |
 | 5 | Servidor MCP con las tools, probado desde Claude Desktop o Claude Code como cliente | MCP |
 | 6 | Adaptadores OpenAI, Anthropic, Bedrock, Vertex AI y Azure AI Foundry + pruebas con mocks + guía de configuración por proveedor | Multi-proveedor |
 | 7 | FastAPI + Streamlit + Docker + README final con diagrama (Mermaid), tabla "probado en vivo / con mock", resultados de evals y GIF de la demo | Entrega |
