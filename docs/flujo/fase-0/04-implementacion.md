@@ -75,7 +75,7 @@ Nota: con `-v`, `git check-ignore -v .env.example` imprime la regla `.gitignore:
 Si la terminal se abrió antes de instalar `uv`, ciérrala y abre una nueva.
 
 ```powershell
-cd C:\Users\linkp\proyectos\autoprice-copilot
+cd <ruta-al-repo>
 git switch fase-0-esqueleto
 uv sync --locked
 uv run python --version
@@ -119,7 +119,7 @@ $ uv run ruff format --check .
 $ uv run pytest
 ============================= test session starts =============================
 platform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0
-rootdir: C:\Users\linkp\proyectos\autoprice-copilot
+rootdir: <ruta-al-repo>
 configfile: pyproject.toml
 testpaths: tests
 collected 29 items
@@ -146,3 +146,63 @@ Esto confirma que `UV_PYTHON` sí le gana a `.python-version` (observación B1).
 ### CI en GitHub
 
 **No se ha ejecutado: la rama `fase-0-esqueleto` no se subió a `origin`.** Cuando el usuario haga `git push -u origin fase-0-esqueleto`, el workflow corre los dos jobs; hay que anotar aquí el resultado de cada uno y su línea de `python --version` (instrucción 11).
+
+---
+
+## Correcciones (ronda 2)
+
+> Base: `06-veredicto.md`, ronda 1 (CAMBIOS REQUERIDOS, menores). Misma rama `fase-0-esqueleto`.
+
+### Cambios aplicados
+
+| # (veredicto §4) | Cambio | Commit |
+|---|---|---|
+| 1 (R1) | `extend-exclude = ["*.md"]` en `[tool.ruff]` de `pyproject.toml`. Ruff ya no revisa ni puede reescribir `.md`. | `1d3ad2a` `chore(ruff): exclude markdown from lint and format` |
+| 2 (R2) | `test_blank_optional_string_becomes_none` pasa `blank` (`""` y `"   "`) a los **cuatro** opcionales y comprueba que los cuatro quedan en `None`. | `8aa0109` `test(schema): cover all optional blank fields` |
+| 3 (C1) | Respuesta a la pregunta 3 de `docs/explicaciones/fase-0.md` reescrita: Pydantic ignora campos desconocidos por defecto, así que `ciudad="Puebla"` en vez de `city` se perdería en silencio; con `forbid` falla. Se aclara que con un obligatorio (`odometer` en vez de `mileage_km`) fallaría de todas formas. La viñeta de `extra="forbid"` de la sección 2 no hablaba de pérdida silenciosa, así que no se cambió. | `c9c970d` `docs(explicaciones): correct extra="forbid" interview answer` |
+| 4 (O1) | Las dos apariciones de la ruta local en este archivo (sección "Cómo correrlo" y la salida de `pytest`) ahora dicen `<ruta-al-repo>`. | este commit |
+| 7 | `05-revision-codigo-antigravity.md` y `06-veredicto.md` en un commit aparte, **sin modificarlos**. | `c736160` `docs: add phase 0 code review and coordinator verdict (round 1)` |
+
+`schema.py`, `CLAUDE.md`, `docs/PROYECTO.md`, `.claude/` y `.agents/` no se tocaron.
+
+### Verificación de la ruta local (punto 4)
+
+```text
+$ git grep -n -F 'Users\linkp'
+exit=1          # sin coincidencias en archivos rastreados
+$ git grep -n -i 'linkp'
+exit=1
+```
+
+**Duda para el coordinador:** `git grep` sale limpio en la copia de trabajo, pero los archivos `05-revision-codigo-antigravity.md` (línea 36) y `06-veredicto.md` (líneas 43 y 69) **citan la misma ruta** `C:\Users\linkp\...` al describir la observación O1. La instrucción 7 pide subirlos sin modificarlos, así que esas tres apariciones **sí quedan en la rama**. No las cambié: son archivos del revisor y del coordinador. Si se quieren limpiar, lo tiene que hacer quien los escribió.
+
+### Resultado de las pruebas (local, Python 3.12.10)
+
+```text
+$ uv sync --locked
+Resolved 13 packages in 1ms
+Checked 13 packages in 1ms
+
+$ uv run ruff check .
+All checks passed!
+
+$ uv run ruff format --check .
+3 files already formatted      # antes: 22–23 (incluía los .md)
+
+$ uv run pytest
+============================= test session starts =============================
+platform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0
+configfile: pyproject.toml
+testpaths: tests
+collected 29 items
+
+tests\test_schema.py .............................                       [100%]
+
+============================= 29 passed in 0.15s ==============================
+```
+
+El número de pruebas sigue en 29: el cambio del punto 2 agrega `assert` dentro de una prueba que ya existía, no pruebas nuevas.
+
+### CI en GitHub (punto 6)
+
+**Pendiente: la rama todavía no se sube a `origin`.** Según el veredicto, la sube el usuario con `git push -u origin fase-0-esqueleto`. Después hay que anotar aquí, para cada job (3.11 y 3.12), si quedó en verde y la línea que imprimió `Show Python version`. Sin esto la fase no se aprueba.
