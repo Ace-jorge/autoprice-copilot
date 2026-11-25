@@ -8,6 +8,9 @@ requires-python = ">=3.11"
 dependencies = [
     "datasets>=5.2.0",
     "joblib>=1.6.0",
+    "langchain-core>=1.8.4",
+    "langchain-google-genai>=4.5.2",
+    "langchain-nvidia-ai-endpoints>=1.5.0",
     "numpy>=2.4.6",
     "pandas>=3.1.1",
     "pyarrow>=26.0.1",
@@ -32,6 +35,8 @@ select = ["E", "F", "I", "UP", "B"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --import-mode=importlib"
+# Lets tests import shared test doubles with `from fakes import ...`.
+pythonpath = ["tests"]
 
 [dependency-groups]
 dev = [
@@ -42,6 +47,8 @@ dev = [
 
 # Dependency rules from docs/PROYECTO.md ("Reglas de dependencia"). Only modules that
 # exist today have contracts; each phase adds the contracts for the modules it creates.
+# import-linter has no "only X may import Y" contract, so confining a library means
+# listing every other module as a source.
 [tool.importlinter]
 root_package = "autoprice_copilot"
 include_external_packages = true
@@ -53,6 +60,9 @@ source_modules = ["autoprice_copilot.schema", "autoprice_copilot.config"]
 forbidden_modules = [
     "autoprice_copilot.data",
     "autoprice_copilot.pricing",
+    "autoprice_copilot.providers",
+    "autoprice_copilot.tools",
+    "autoprice_copilot.agent",
     "autoprice_copilot.wiring",
 ]
 
@@ -62,15 +72,52 @@ type = "independence"
 modules = ["autoprice_copilot.schema", "autoprice_copilot.config"]
 
 [[tool.importlinter.contracts]]
-name = "adapters (data, pricing) are independent of each other"
+name = "adapters (data, pricing, providers) are independent of each other"
 type = "independence"
-modules = ["autoprice_copilot.data", "autoprice_copilot.pricing"]
+modules = ["autoprice_copilot.data", "autoprice_copilot.pricing", "autoprice_copilot.providers"]
 
 [[tool.importlinter.contracts]]
-name = "adapters do not import the composition root"
+name = "adapters do not import the layers above them"
 type = "forbidden"
-source_modules = ["autoprice_copilot.data", "autoprice_copilot.pricing"]
-forbidden_modules = ["autoprice_copilot.wiring"]
+source_modules = ["autoprice_copilot.data", "autoprice_copilot.pricing", "autoprice_copilot.providers"]
+forbidden_modules = ["autoprice_copilot.tools", "autoprice_copilot.agent", "autoprice_copilot.wiring"]
+
+[[tool.importlinter.contracts]]
+name = "tools depend only on ports, never on adapters or upper layers"
+type = "forbidden"
+source_modules = ["autoprice_copilot.tools"]
+forbidden_modules = [
+    "autoprice_copilot.pricing.baseline",
+    "autoprice_copilot.pricing.radar",
+    "autoprice_copilot.data",
+    "autoprice_copilot.providers",
+    "autoprice_copilot.agent",
+    "autoprice_copilot.wiring",
+]
+
+[[tool.importlinter.contracts]]
+# agent -> tools -> pricing.base is a legitimate chain, so only direct imports count.
+name = "agent does not import pricing, data, wiring or concrete providers"
+type = "forbidden"
+source_modules = ["autoprice_copilot.agent"]
+forbidden_modules = [
+    "autoprice_copilot.pricing",
+    "autoprice_copilot.data",
+    "autoprice_copilot.wiring",
+    "autoprice_copilot.providers.nvidia_nim",
+    "autoprice_copilot.providers.gemini",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "tool logic and models do not depend on LangChain (reused by MCP later)"
+type = "forbidden"
+source_modules = [
+    "autoprice_copilot.tools.pricing",
+    "autoprice_copilot.tools.listings",
+    "autoprice_copilot.tools.models",
+]
+forbidden_modules = ["langchain_core"]
 
 [[tool.importlinter.contracts]]
 name = "sklearn and joblib are imported directly only by the baseline adapter"
@@ -79,6 +126,9 @@ source_modules = [
     "autoprice_copilot.schema",
     "autoprice_copilot.config",
     "autoprice_copilot.data",
+    "autoprice_copilot.providers",
+    "autoprice_copilot.tools",
+    "autoprice_copilot.agent",
     "autoprice_copilot.wiring",
     "autoprice_copilot.pricing.base",
     "autoprice_copilot.pricing.radar",
@@ -94,7 +144,44 @@ source_modules = [
     "autoprice_copilot.config",
     "autoprice_copilot.data.storage",
     "autoprice_copilot.pricing",
+    "autoprice_copilot.providers",
+    "autoprice_copilot.tools",
+    "autoprice_copilot.agent",
     "autoprice_copilot.wiring",
 ]
 forbidden_modules = ["datasets"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "langchain_nvidia_ai_endpoints is imported directly only by the NVIDIA NIM adapter"
+type = "forbidden"
+source_modules = [
+    "autoprice_copilot.schema",
+    "autoprice_copilot.config",
+    "autoprice_copilot.data",
+    "autoprice_copilot.pricing",
+    "autoprice_copilot.tools",
+    "autoprice_copilot.agent",
+    "autoprice_copilot.wiring",
+    "autoprice_copilot.providers.factory",
+    "autoprice_copilot.providers.gemini",
+]
+forbidden_modules = ["langchain_nvidia_ai_endpoints"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "langchain_google_genai is imported directly only by the Gemini adapter"
+type = "forbidden"
+source_modules = [
+    "autoprice_copilot.schema",
+    "autoprice_copilot.config",
+    "autoprice_copilot.data",
+    "autoprice_copilot.pricing",
+    "autoprice_copilot.tools",
+    "autoprice_copilot.agent",
+    "autoprice_copilot.wiring",
+    "autoprice_copilot.providers.factory",
+    "autoprice_copilot.providers.nvidia_nim",
+]
+forbidden_modules = ["langchain_google_genai"]
 allow_indirect_imports = true

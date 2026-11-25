@@ -1,15 +1,19 @@
 """Tests for picking the price model from settings."""
 
+import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from autoprice_copilot.config import Settings
+from autoprice_copilot.data.storage import ListingsNotAvailableError, save_listings, split_path
 from autoprice_copilot.pricing.base import PriceModelNotAvailableError
 from autoprice_copilot.pricing.baseline import BaselinePriceModel
 from autoprice_copilot.pricing.radar import AutoPriceRadarModel
+from autoprice_copilot.providers import gemini, nvidia_nim
 from autoprice_copilot.schema import CarListing
-from autoprice_copilot.wiring import build_price_model
+from autoprice_copilot.wiring import build_chat_model, build_price_model, build_tools
 
 
 def test_radar_setting_builds_the_radar_stub() -> None:
@@ -35,3 +39,73 @@ def test_baseline_setting_without_trained_model_fails_with_instructions(tmp_path
 
     with pytest.raises(PriceModelNotAvailableError, match="train_price_model.py"):
         build_price_model(settings)
+
+
+class RecordingChatModel:
+    def __init__(self, **kwargs: Any) -> None:
+        self.kwargs = kwargs
+
+
+def test_build_tools_wires_the_price_model_and_the_listings(
+    tmp_path: Path, trained_baseline: BaselinePriceModel, sample_listings: list[CarListing]
+) -> None:
+    model_path = tmp_path / "baseline.joblib"
+    trained_baseline.save(model_path)
+    save_listings(sample_listings, split_path(tmp_path / "listings", "train"))
+    settings = Settings(price_model_path=model_path, listings_dir=tmp_path / "listings")
+    first = sample_listings[0]
+
+    tools = {tool.name: tool for tool in build_tools(settings)}
+    estimate = json.loads(
+        tools["estimate_price"].invoke(
+            first.model_dump(include={"make", "model", "year", "mileage_km", "transmission"})
+        )
+    )
+    similar = json.loads(
+        tools["search_similar_listings"].invoke(
+            {"make": first.make, "model": first.model, "year": first.year}
+        )
+    )
+
+    assert estimate["currency"] == "USD"
+    assert similar["total_matches"] >= 1
+
+
+def test_build_tools_without_listings_fails_with_instructions(
+    tmp_path: Path, trained_baseline: BaselinePriceModel
+) -> None:
+    model_path = tmp_path / "baseline.joblib"
+    trained_baseline.save(model_path)
+    settings = Settings(price_model_path=model_path, listings_dir=tmp_path / "missing")
+
+    with pytest.raises(ListingsNotAvailableError, match="download_data.py"):
+        build_tools(settings)
+
+
+@pytest.mark.parametrize(
+    ("default_provider", "requested", "expected_model"),
+    [
+        pytest.param("nvidia_nim", None, "nvidia/fake", id="default-nvidia"),
+        pytest.param("gemini", None, "gemini-fake", id="default-gemini"),
+        pytest.param("nvidia_nim", "gemini", "gemini-fake", id="explicit-overrides-default"),
+    ],
+)
+def test_build_chat_model_uses_default_provider_unless_one_is_given(
+    monkeypatch: pytest.MonkeyPatch,
+    default_provider: str,
+    requested: str | None,
+    expected_model: str,
+) -> None:
+    monkeypatch.setattr(nvidia_nim, "ChatNVIDIA", RecordingChatModel)
+    monkeypatch.setattr(gemini, "ChatGoogleGenerativeAI", RecordingChatModel)
+    settings = Settings(
+        default_provider=default_provider,
+        nvidia_api_key="k",
+        nvidia_model_id="nvidia/fake",
+        google_api_key="k",
+        gemini_model_id="gemini-fake",
+    )
+
+    model = build_chat_model(settings, requested)  # type: ignore[arg-type]
+
+    assert model.kwargs["model"] == expected_model
