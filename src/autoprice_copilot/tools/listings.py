@@ -17,9 +17,13 @@ def search_similar_listings(
 
     The median is computed over all matches, not only the ``limit`` returned, and only
     when they share one currency: a median across USD and MXN would be meaningless.
+    A make or model with no letters or digits (``"---"``, ``"?"``) matches nothing.
     """
     make_tokens = _tokens(request.make)
     model_tokens = _tokens(request.model)
+    if not make_tokens or not model_tokens:
+        # An empty set is a subset of every set: without this, "?" would match everything.
+        return SimilarListingsResult(total_matches=0, median_price=None, currency=None, listings=[])
     matches = [
         listing
         for listing in listings

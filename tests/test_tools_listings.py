@@ -67,6 +67,23 @@ def test_model_matches_whole_words_only(requested: str, listed: str, matches: bo
     assert (found == [listed]) is matches
 
 
+@pytest.mark.parametrize(
+    ("make", "model"),
+    [
+        pytest.param("Toyota", "---", id="model-without-letters-or-digits"),
+        pytest.param("?", "?", id="make-and-model-without-letters-or-digits"),
+    ],
+)
+def test_input_without_letters_or_digits_matches_nothing(make: str, model: str) -> None:
+    listings = [listing("Toyota", "Camry", 2018), listing("Honda", "Civic", 2018)]
+
+    result = search(listings, make=make, model=model, year=2018)
+
+    assert result.total_matches == 0
+    assert result.listings == []
+    assert result.median_price is None
+
+
 def test_year_window_and_transmission_filter_listings() -> None:
     listings = [
         listing("Honda", "Civic", 2016),
