@@ -58,7 +58,30 @@ def test_gemini_builds_chat_google_generative_ai_from_settings() -> None:
         "model": "gemini-fake-flash",
         "google_api_key": "fake-google-key",
         "temperature": 0.3,
+        "timeout": 60.0,
+        "max_retries": 1,
     }
+
+
+@pytest.mark.usefixtures("fake_sdks")
+def test_nemotron_reasoning_is_turned_on_by_setting() -> None:
+    model = get_chat_model("nvidia_nim", Settings(**CONFIGURED, nvidia_enable_thinking=True))
+
+    assert model.kwargs["model_kwargs"] == {"chat_template_kwargs": {"enable_thinking": True}}
+
+
+@pytest.mark.usefixtures("fake_sdks")
+def test_gemini_timeout_comes_from_settings() -> None:
+    model = get_chat_model("gemini", Settings(**CONFIGURED, llm_timeout_seconds=15))
+
+    assert model.kwargs["timeout"] == 15.0
+
+
+def test_gemini_sdk_makes_a_single_attempt_so_the_agent_counts_every_retry() -> None:
+    model = get_chat_model("gemini", Settings(**CONFIGURED))
+
+    assert model.max_retries == 1
+    assert model.timeout == 60.0
 
 
 @pytest.mark.usefixtures("fake_sdks")
