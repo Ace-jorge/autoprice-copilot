@@ -111,6 +111,11 @@ def test_document_without_title_is_rejected_naming_the_file() -> None:
         split_document("sin-titulo.md", "Texto sin título.\n\n## Sección\n\nMás.", 1000)
 
 
+def test_empty_title_is_rejected_naming_the_file() -> None:
+    with pytest.raises(DocumentFormatError, match="titulo-vacio.md"):
+        split_document("titulo-vacio.md", "#   \n\nTexto.", 1000)
+
+
 @pytest.mark.parametrize("create_dir", [True, False], ids=["empty-dir", "missing-dir"])
 def test_missing_or_empty_folder_raises_documents_not_found(
     tmp_path: Path, create_dir: bool

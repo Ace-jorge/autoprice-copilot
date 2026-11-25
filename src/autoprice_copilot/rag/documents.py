@@ -87,9 +87,10 @@ def _without_footer(lines: list[str]) -> list[str]:
 
 def _split_title(file_name: str, lines: list[str]) -> tuple[str, list[str]]:
     first = next((index for index, line in enumerate(lines) if line.strip()), None)
-    if first is None or not lines[first].startswith(TITLE_PREFIX):
+    title = lines[first].removeprefix(TITLE_PREFIX).strip() if first is not None else ""
+    if first is None or not lines[first].startswith(TITLE_PREFIX) or not title:
         raise DocumentFormatError(f"{file_name} must start with a '{TITLE_PREFIX}Title' line.")
-    return lines[first].removeprefix(TITLE_PREFIX).strip(), lines[first + 1 :]
+    return title, lines[first + 1 :]
 
 
 def _sections(lines: list[str]) -> Iterator[tuple[str, list[str]]]:
