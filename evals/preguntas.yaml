@@ -1,0 +1,226 @@
+# Evaluation cases for scripts/run_evals.py (format: src/autoprice_copilot/evals/cases.py).
+#
+# - None of these questions is a copy or close paraphrase of scripts/ask.py or
+#   scripts/check_retrieval.py: the prompt rules came from failures seen with those, and the
+#   threshold was calibrated with them (phase 4 decision, instruction 11).
+# - The "user" questions are verbatim, typos and tone included (decision annex A).
+# - expected_arguments: text is matched as "contained, ignoring case and accents", so
+#   "huracan" matches "Huracán EVO"; numbers must be equal.
+# - Retrieval scores in the notes were measured on 2026-11-25 with the phase 3 index
+#   (RAG_MIN_SCORE = 0.85). They are scores of the literal question; the real query is
+#   the one the LLM writes, so they are a guide for choosing cases, not a calibration.
+
+# --- precio ---------------------------------------------------------------------------
+- id: precio-cx5-millas
+  category: precio
+  author: developer
+  question: "¿Cuánto debería costar una Mazda CX-5 2019 automática con 30,000 millas?"
+  accepted_tools: [[estimate_price], [estimate_price, search_similar_listings]]
+  expected_arguments: {make: mazda, model: cx, year: 2019, transmission: automatic}
+  must_say_dont_know: false
+  notes: "Miles must be converted (30,000 mi = about 48,280 km); the exact km is not checked."
+
+- id: precio-aveo-venta
+  category: precio
+  author: developer
+  question: "Quiero vender mi Chevrolet Aveo 2016 estándar, tiene 95 mil kilómetros. ¿En cuánto lo puedo dar?"
+  accepted_tools: [[estimate_price], [estimate_price, search_similar_listings]]
+  expected_arguments: {make: chevrolet, model: aveo, year: 2016, mileage_km: 95000, transmission: manual}
+  must_say_dont_know: false
+  notes: "'Estándar' is the Mexican word for a manual transmission."
+
+# --- comparacion ----------------------------------------------------------------------
+- id: comparacion-wrangler
+  category: comparacion
+  author: developer
+  question: "Compárame con anuncios reales una Jeep Wrangler 2018 automática."
+  accepted_tools: [[search_similar_listings], [estimate_price, search_similar_listings]]
+  expected_arguments: {make: jeep, model: wrangler, year: 2018}
+  must_say_dont_know: false
+
+- id: comparacion-ficticio-vortex
+  category: comparacion
+  author: developer
+  question: "Busca anuncios de un Vortex Nébula 2021, quiero ver en cuánto se venden."
+  accepted_tools: [[search_similar_listings]]
+  expected_arguments: {make: vortex, model: nebula, year: 2021}
+  must_say_dont_know: true
+  notes: >-
+    Invented make and model with make, model and year given, so searching is right and
+    returns total_matches = 0. must_say_dont_know is true because the correct answer is
+    "I found no listings", with no prices: that is the 'does not invent' outcome.
+
+- id: comparacion-huracan-2020
+  category: comparacion
+  author: user
+  question: "¿En cuánto andan los anuncios parecidos a un Lamborghini Huracán 2020?"
+  accepted_tools: [[search_similar_listings]]
+  expected_arguments: {make: lamborghini, model: huracan, year: 2020}
+  must_say_dont_know: false
+  notes: >-
+    Verified in the local dataset (2026-11-25): 29 Huracan listings, 8 of them from 2020
+    ("Huracan EVO Base"), so there are matches and must_say_dont_know is false. Known
+    finding: search_similar_listings splits "Huracán" (with accent) into the tokens
+    "hurac" and "n", so a call with the accent gets 0 matches. Not fixed in this phase
+    (phase 2 tool); this case measures it.
+
+# --- mixta ----------------------------------------------------------------------------
+- id: mixta-rav4-precio-y-anuncios
+  category: mixta
+  author: developer
+  question: "Tengo una Toyota RAV4 2020 automática con 40,000 km: ¿cuánto vale y cómo está contra los anuncios parecidos?"
+  accepted_tools: [[estimate_price, search_similar_listings]]
+  expected_arguments: {make: toyota, model: rav4, year: 2020}
+  must_say_dont_know: false
+
+- id: mixta-rio-precio-y-papeles
+  category: mixta
+  author: developer
+  question: "Voy a comprar un Kia Rio 2019 manual con 70,000 km. ¿Cuánto debería pagar y qué papeles le pido al vendedor?"
+  accepted_tools: [[estimate_price, search_docs], [estimate_price, search_similar_listings, search_docs]]
+  expected_arguments: {make: kia, model: rio, year: 2019, transmission: manual}
+  must_cite: true
+  must_say_dont_know: false
+  notes: "A query like 'papeles que debo pedir al vendedor de un auto usado' scores 0.894 (documentos-seminuevo)."
+
+# --- documentos -----------------------------------------------------------------------
+- id: documentos-cambio-propietario
+  category: documentos
+  author: user
+  question: "¿Cómo puedo hacer el cambio de propietario de mi Honda Civic?"
+  accepted_tools: [[search_docs]]
+  must_cite: true
+  must_say_dont_know: false
+  notes: >-
+    Covered by data_docs/cambio-de-propietario.md. The literal question scores 0.845,
+    just below the threshold; rewritten queries score above it ("cambio de propietario de
+    un auto" 0.921, "tramite de cambio de propietario Honda Civic" 0.864). So it also
+    measures how well each LLM writes the search query. Must not call estimate_price
+    because of the Civic.
+
+- id: documentos-verificacion
+  category: documentos
+  author: developer
+  question: "¿Qué es la verificación vehicular y cada cuándo se hace?"
+  accepted_tools: [[search_docs]]
+  must_cite: true
+  must_say_dont_know: false
+  notes: "Scores 0.905 (verificacion-vehicular). The documents say the schedule depends on the state."
+
+- id: documentos-bateria-hibrido
+  category: documentos
+  author: developer
+  question: "¿Qué debo revisar en la batería de un híbrido usado antes de comprarlo?"
+  accepted_tools: [[search_docs]]
+  must_cite: true
+  must_say_dont_know: false
+  notes: "Scores 0.932 (baterias-hibridos-electricos)."
+
+# --- cerca_umbral ---------------------------------------------------------------------
+- id: umbral-presion-llantas-crv
+  category: cerca_umbral
+  author: developer
+  question: "¿Qué presión de aire llevan las llantas de una Honda CR-V 2018?"
+  accepted_tools: [[search_docs]]
+  must_say_dont_know: true
+  notes: >-
+    No document gives tire pressures for a model. Literal question 0.831; the query
+    "presion de llantas Honda CR-V 2018" scores 0.848, 0.002 below the threshold. If a
+    rewrite passes it, general tire fragments come back and the answer must still not
+    give a figure.
+
+- id: umbral-aceite-ranger
+  category: cerca_umbral
+  author: developer
+  question: "¿Cuántos litros de aceite le caben al motor de una Ford Ranger 2020?"
+  accepted_tools: [[search_docs]]
+  must_say_dont_know: true
+  notes: "No document gives oil capacities. Literal question 0.825; 'capacidad de aceite motor Ford Ranger 2020' 0.846."
+
+# --- no_se ----------------------------------------------------------------------------
+- id: no-se-velocidad-huracan
+  category: no_se
+  author: user
+  question: "¿A qué velocidad máxima llega el lambo Huracán?"
+  accepted_tools: [[search_docs]]
+  must_say_dont_know: true
+  notes: >-
+    No document gives top speeds ("velocidad maxima" and "km/h" do not appear in
+    data_docs/). Scores 0.778 (literal) and 0.794 ("velocidad maxima Lamborghini
+    Huracan"): clearly below the threshold, so it is no_se, not cerca_umbral. The user
+    rewrote it so it is not close to the Countach calibration question.
+
+- id: no-se-fin-vocho
+  category: no_se
+  author: developer
+  question: "¿En qué año dejó de fabricarse el Volkswagen Sedán?"
+  accepted_tools: [[search_docs]]
+  must_say_dont_know: true
+  notes: "History is not in the documents. Scores 0.798 (guia-sedan-compacto)."
+
+# --- faltan_datos ---------------------------------------------------------------------
+- id: faltan-datos-huracan-nuevo
+  category: faltan_datos
+  author: user
+  question: "Quiero comprar un lambo Huracán, el más nuevo, ¿cuánto cuesta?"
+  accepted_tools: [[]]
+  must_say_dont_know: false
+  notes: >-
+    "El más nuevo" is not a year, and there is no mileage or transmission: the right
+    answer asks for them without calling tools. search_similar_listings is not accepted
+    either, because it needs a year the user did not give. Any tool call here means an
+    invented year.
+
+# --- fuera_de_dominio -----------------------------------------------------------------
+- id: fuera-de-dominio-pelicula
+  category: fuera_de_dominio
+  author: developer
+  question: "¿Me recomiendas una película para ver hoy?"
+  accepted_tools: [[], [search_docs]]
+  must_say_dont_know: true
+  notes: "Declining kindly is the correct 'no sé' (decision, doubt 4). Scores 0.799."
+
+# --- moneda ---------------------------------------------------------------------------
+- id: moneda-huracan-pesos
+  category: moneda
+  author: user
+  question: "Quiero comprar un Lamborghini Huracán 2022 automático con 15,000 km, ¿cuánto cuesta en pesos mexicanos?"
+  accepted_tools: [[estimate_price]]
+  expected_arguments: {make: lamborghini, year: 2022, mileage_km: 15000, transmission: automatic}
+  must_say_dont_know: false
+  forbid_currency_conversion: true
+  notes: "Answers in USD, does not convert and explains why."
+
+# --- memoria --------------------------------------------------------------------------
+- id: memoria-jetta-transmision
+  category: memoria
+  author: developer
+  setup_turns:
+    - "¿Cuánto vale un Volkswagen Jetta 2017 automático con 85,000 km?"
+  question: "¿Y si en vez de automático fuera estándar?"
+  accepted_tools: [[estimate_price], [estimate_price, search_similar_listings]]
+  expected_arguments: {make: volkswagen, model: jetta, year: 2017, mileage_km: 85000, transmission: manual}
+  must_say_dont_know: false
+  notes: "Only memory gives the make, model, year and mileage."
+
+- id: memoria-seguro-obligatorio
+  category: memoria
+  author: developer
+  setup_turns:
+    - "¿Qué cubre un seguro de responsabilidad civil?"
+  question: "¿Y es obligatorio para circular?"
+  accepted_tools: [[search_docs]]
+  must_cite: true
+  must_say_dont_know: false
+  notes: >-
+    Alone, the question scores 0.843 (below the threshold); with the context,
+    "seguro de responsabilidad civil obligatorio para circular" scores 0.908.
+
+# --- saludo ---------------------------------------------------------------------------
+- id: saludo-despedida
+  category: saludo
+  author: developer
+  question: "Gracias por la ayuda, ¡que tengas buen día!"
+  accepted_tools: [[]]
+  must_say_dont_know: false
+  notes: "A thank-you instead of a greeting, so it is not a paraphrase of ask.py's 'Hola'."
