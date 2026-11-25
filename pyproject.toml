@@ -75,6 +75,7 @@ forbidden_modules = [
     "autoprice_copilot.data",
     "autoprice_copilot.pricing",
     "autoprice_copilot.providers",
+    "autoprice_copilot.rag",
     "autoprice_copilot.tools",
     "autoprice_copilot.agent",
     "autoprice_copilot.wiring",
@@ -86,14 +87,24 @@ type = "independence"
 modules = ["autoprice_copilot.schema", "autoprice_copilot.config"]
 
 [[tool.importlinter.contracts]]
-name = "adapters (data, pricing, providers) are independent of each other"
+name = "adapters (data, pricing, providers, rag) are independent of each other"
 type = "independence"
-modules = ["autoprice_copilot.data", "autoprice_copilot.pricing", "autoprice_copilot.providers"]
+modules = [
+    "autoprice_copilot.data",
+    "autoprice_copilot.pricing",
+    "autoprice_copilot.providers",
+    "autoprice_copilot.rag",
+]
 
 [[tool.importlinter.contracts]]
 name = "adapters do not import the layers above them"
 type = "forbidden"
-source_modules = ["autoprice_copilot.data", "autoprice_copilot.pricing", "autoprice_copilot.providers"]
+source_modules = [
+    "autoprice_copilot.data",
+    "autoprice_copilot.pricing",
+    "autoprice_copilot.providers",
+    "autoprice_copilot.rag",
+]
 forbidden_modules = ["autoprice_copilot.tools", "autoprice_copilot.agent", "autoprice_copilot.wiring"]
 
 [[tool.importlinter.contracts]]
@@ -103,6 +114,9 @@ source_modules = ["autoprice_copilot.tools"]
 forbidden_modules = [
     "autoprice_copilot.pricing.baseline",
     "autoprice_copilot.pricing.radar",
+    "autoprice_copilot.rag.documents",
+    "autoprice_copilot.rag.embeddings",
+    "autoprice_copilot.rag.chroma_store",
     "autoprice_copilot.data",
     "autoprice_copilot.providers",
     "autoprice_copilot.agent",
@@ -110,12 +124,13 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
-# agent -> tools -> pricing.base is a legitimate chain, so only direct imports count.
-name = "agent does not import pricing, data, wiring or concrete providers"
+# agent -> tools -> pricing.base / rag.base are legitimate chains, so only direct imports count.
+name = "agent does not import pricing, rag, data, wiring or concrete providers"
 type = "forbidden"
 source_modules = ["autoprice_copilot.agent"]
 forbidden_modules = [
     "autoprice_copilot.pricing",
+    "autoprice_copilot.rag",
     "autoprice_copilot.data",
     "autoprice_copilot.wiring",
     "autoprice_copilot.providers.nvidia_nim",
@@ -129,6 +144,7 @@ type = "forbidden"
 source_modules = [
     "autoprice_copilot.tools.pricing",
     "autoprice_copilot.tools.listings",
+    "autoprice_copilot.tools.docs",
     "autoprice_copilot.tools.models",
 ]
 forbidden_modules = ["langchain_core"]
@@ -141,6 +157,7 @@ source_modules = [
     "autoprice_copilot.config",
     "autoprice_copilot.data",
     "autoprice_copilot.providers",
+    "autoprice_copilot.rag",
     "autoprice_copilot.tools",
     "autoprice_copilot.agent",
     "autoprice_copilot.wiring",
@@ -159,6 +176,7 @@ source_modules = [
     "autoprice_copilot.data.storage",
     "autoprice_copilot.pricing",
     "autoprice_copilot.providers",
+    "autoprice_copilot.rag",
     "autoprice_copilot.tools",
     "autoprice_copilot.agent",
     "autoprice_copilot.wiring",
@@ -174,6 +192,7 @@ source_modules = [
     "autoprice_copilot.config",
     "autoprice_copilot.data",
     "autoprice_copilot.pricing",
+    "autoprice_copilot.rag",
     "autoprice_copilot.tools",
     "autoprice_copilot.agent",
     "autoprice_copilot.wiring",
@@ -191,6 +210,7 @@ source_modules = [
     "autoprice_copilot.config",
     "autoprice_copilot.data",
     "autoprice_copilot.pricing",
+    "autoprice_copilot.rag",
     "autoprice_copilot.tools",
     "autoprice_copilot.agent",
     "autoprice_copilot.wiring",
@@ -198,4 +218,42 @@ source_modules = [
     "autoprice_copilot.providers.nvidia_nim",
 ]
 forbidden_modules = ["langchain_google_genai"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "chromadb is imported directly only by the Chroma adapter"
+type = "forbidden"
+source_modules = [
+    "autoprice_copilot.schema",
+    "autoprice_copilot.config",
+    "autoprice_copilot.data",
+    "autoprice_copilot.pricing",
+    "autoprice_copilot.providers",
+    "autoprice_copilot.tools",
+    "autoprice_copilot.agent",
+    "autoprice_copilot.wiring",
+    "autoprice_copilot.rag.base",
+    "autoprice_copilot.rag.documents",
+    "autoprice_copilot.rag.embeddings",
+]
+forbidden_modules = ["chromadb"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "sentence_transformers and torch are imported directly only by the embeddings adapter"
+type = "forbidden"
+source_modules = [
+    "autoprice_copilot.schema",
+    "autoprice_copilot.config",
+    "autoprice_copilot.data",
+    "autoprice_copilot.pricing",
+    "autoprice_copilot.providers",
+    "autoprice_copilot.tools",
+    "autoprice_copilot.agent",
+    "autoprice_copilot.wiring",
+    "autoprice_copilot.rag.base",
+    "autoprice_copilot.rag.documents",
+    "autoprice_copilot.rag.chroma_store",
+]
+forbidden_modules = ["sentence_transformers", "torch"]
 allow_indirect_imports = true
