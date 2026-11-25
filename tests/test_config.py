@@ -30,6 +30,12 @@ def test_settings_have_defaults_when_environment_is_empty(clean_env: pytest.Monk
     assert settings.google_api_key is None
     assert settings.gemini_model_id is None
     assert settings.llm_temperature == 0.0
+    assert settings.nvidia_enable_thinking is False
+    assert settings.fallback_provider == "gemini"
+    assert settings.llm_max_attempts == 3
+    assert settings.llm_retry_initial_seconds == 2.0
+    assert settings.llm_retry_max_seconds == 30.0
+    assert settings.llm_timeout_seconds == 60.0
     assert settings.similar_listings_limit == 5
     assert settings.similar_listings_year_window == 2
     assert settings.docs_dir == Path("data_docs")
@@ -89,6 +95,7 @@ def test_unrelated_environment_variables_are_ignored(clean_env: pytest.MonkeyPat
 
 def test_provider_settings_are_read_from_environment(clean_env: pytest.MonkeyPatch) -> None:
     clean_env.setenv("DEFAULT_PROVIDER", "gemini")
+    clean_env.setenv("FALLBACK_PROVIDER", "nvidia_nim")
     clean_env.setenv("GOOGLE_API_KEY", "fake-google-key")
     clean_env.setenv("GEMINI_MODEL_ID", "gemini-test")
     clean_env.setenv("LLM_TEMPERATURE", "0.5")
@@ -96,6 +103,7 @@ def test_provider_settings_are_read_from_environment(clean_env: pytest.MonkeyPat
     settings = Settings()
 
     assert settings.default_provider == "gemini"
+    assert settings.fallback_provider == "nvidia_nim"
     assert settings.google_api_key is not None
     assert settings.google_api_key.get_secret_value() == "fake-google-key"
     assert settings.gemini_model_id == "gemini-test"
@@ -146,6 +154,49 @@ def test_out_of_range_numbers_are_rejected(
     clean_env: pytest.MonkeyPatch, name: str, value: str
 ) -> None:
     clean_env.setenv(name, value)
+
+    with pytest.raises(ValidationError):
+        Settings()
+
+
+def test_agent_resilience_settings_are_read_from_environment(
+    clean_env: pytest.MonkeyPatch,
+) -> None:
+    clean_env.setenv("LLM_MAX_ATTEMPTS", "5")
+    clean_env.setenv("LLM_RETRY_INITIAL_SECONDS", "1.5")
+    clean_env.setenv("LLM_RETRY_MAX_SECONDS", "10")
+    clean_env.setenv("LLM_TIMEOUT_SECONDS", "20")
+    clean_env.setenv("NVIDIA_ENABLE_THINKING", "true")
+
+    settings = Settings()
+
+    assert settings.llm_max_attempts == 5
+    assert settings.llm_retry_initial_seconds == 1.5
+    assert settings.llm_retry_max_seconds == 10.0
+    assert settings.llm_timeout_seconds == 20.0
+    assert settings.nvidia_enable_thinking is True
+
+
+def test_fallback_equal_to_default_provider_says_what_to_set(
+    clean_env: pytest.MonkeyPatch,
+) -> None:
+    clean_env.setenv("DEFAULT_PROVIDER", "gemini")
+
+    with pytest.raises(
+        ValidationError, match="set FALLBACK_PROVIDER to another provider or to 'none'"
+    ):
+        Settings()
+
+
+def test_fallback_none_turns_the_fallback_off(clean_env: pytest.MonkeyPatch) -> None:
+    clean_env.setenv("DEFAULT_PROVIDER", "gemini")
+    clean_env.setenv("FALLBACK_PROVIDER", "none")
+
+    assert Settings().fallback_provider == "none"
+
+
+def test_unknown_fallback_provider_is_rejected(clean_env: pytest.MonkeyPatch) -> None:
+    clean_env.setenv("FALLBACK_PROVIDER", "openai")
 
     with pytest.raises(ValidationError):
         Settings()
