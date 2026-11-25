@@ -76,8 +76,10 @@ def _print_best_threshold(scores: list[tuple[float, bool]]) -> None:
     print(f"Not covered: min {min(uncovered):.3f}, max {highest_uncovered:.3f}")
     if highest_uncovered < lowest_covered:
         # Separated: the middle of the gap leaves the same margin on both sides.
-        threshold = round((highest_uncovered + lowest_covered) / 2, 2)
-        print(f"Groups separated. Suggested threshold (middle of the gap): {threshold:.2f}")
+        # 3 decimals, like the scores: with 2, a gap under 0.01 could round below the
+        # highest uncovered score and let it pass.
+        threshold = round((highest_uncovered + lowest_covered) / 2, 3)
+        print(f"Groups separated. Suggested threshold (middle of the gap): {threshold:.3f}")
     else:
         # Overlap: reject every uncovered question, even if some covered ones are lost.
         threshold = round(highest_uncovered + THRESHOLD_STEP, 3)
