@@ -37,3 +37,21 @@ class Settings(BaseSettings):
 
     similar_listings_limit: int = Field(default=5, ge=1, le=20)
     similar_listings_year_window: int = Field(default=2, ge=0, le=10)
+
+    docs_dir: Path = Path("data_docs")
+    chroma_dir: Path = Path("data/chroma")
+    # A local model with a pinned revision does not disappear like free LLM endpoints,
+    # so unlike the LLM model IDs it has a default. Changing it means rebuilding the index.
+    embedding_model_id: str = Field(default="intfloat/multilingual-e5-small", min_length=1)
+    embedding_model_revision: str = Field(
+        default="614241f622f53c4eeff9890bdc4f31cfecc418b3", min_length=1
+    )
+    # e5 models expect these prefixes, trailing space included. Known limitation: with
+    # env_ignore_empty, an empty variable means "use the default", so a model without
+    # prefixes cannot be configured from the environment alone.
+    embedding_query_prefix: str = "query: "
+    embedding_document_prefix: str = "passage: "
+    rag_top_k: int = Field(default=4, ge=1, le=20)
+    # Calibrated with scripts/check_retrieval.py (see docs/DATOS.md); higher = stricter.
+    rag_min_score: float = Field(default=0.85, ge=0.0, le=1.0)
+    rag_chunk_max_chars: int = Field(default=1000, ge=200, le=4000)

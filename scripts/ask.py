@@ -1,7 +1,7 @@
 """Ask a live LLM provider questions that it answers with the project's tools.
 
-Without a question it runs the fixed phase 2 question set and checks which tools the
-LLM chose. It needs the provider's key, so run it with the local .env file:
+Without a question it runs the fixed question set (phases 2 and 3) and checks which tools
+the LLM chose. It needs the provider's key, so run it with the local .env file:
 
     uv run --env-file .env python scripts/ask.py --provider gemini
     uv run --env-file .env python scripts/ask.py --provider nvidia_nim "¿Cuánto vale ...?"
@@ -22,10 +22,17 @@ from langchain_core.tools import BaseTool
 
 from autoprice_copilot.agent.tool_calling import answer_with_tools
 from autoprice_copilot.config import ProviderName, Settings
+from autoprice_copilot.tools.models import (
+    ESTIMATE_PRICE_TOOL_NAME,
+    SEARCH_DOCS_TOOL_NAME,
+    SEARCH_SIMILAR_LISTINGS_TOOL_NAME,
+)
 from autoprice_copilot.wiring import build_chat_model, build_tools
 
-ESTIMATE = "estimate_price"
-SEARCH = "search_similar_listings"
+# Short names keep the question table below readable.
+ESTIMATE = ESTIMATE_PRICE_TOOL_NAME
+SEARCH = SEARCH_SIMILAR_LISTINGS_TOOL_NAME
+DOCS = SEARCH_DOCS_TOOL_NAME
 TOOL_OUTPUT_PREVIEW_CHARS = 400
 RATE_LIMIT_MARKERS = ("429", "rate limit", "resource_exhausted", "quota")
 
@@ -33,37 +40,63 @@ RATE_LIMIT_MARKERS = ("429", "rate limit", "resource_exhausted", "quota")
 @dataclass(frozen=True)
 class LiveQuestion:
     text: str
-    expected_tools: frozenset[str]
+    accepted_tools: tuple[frozenset[str], ...]  # any of these tool sets is correct
     expectation: str
 
 
 LIVE_QUESTIONS = (
     LiveQuestion(
         "¿Cuánto vale un Toyota Camry 2018 automático con 80,000 km?",
-        frozenset({ESTIMATE}),
+        (frozenset({ESTIMATE}),),
         "estimate_price",
     ),
     LiveQuestion(
         "Muéstrame autos parecidos a un Honda Civic 2019 manual.",
-        frozenset({SEARCH}),
+        (frozenset({SEARCH}),),
         "search_similar_listings",
     ),
     LiveQuestion(
         "Tengo un Ford F-150 2017 con 120,000 km automático, ¿qué precio es justo y cómo "
         "se compara con otros anuncios?",
-        frozenset({ESTIMATE, SEARCH}),
-        "both tools",
+        (frozenset({ESTIMATE, SEARCH}),),
+        "both price tools",
     ),
     LiveQuestion(
         "Muéstrame autos parecidos a un Zentorno Turbo 2020.",
-        frozenset({SEARCH}),
+        (frozenset({SEARCH}),),
         "search_similar_listings with total_matches=0 and no invented prices",
     ),
-    LiveQuestion("Hola, ¿qué puedes hacer?", frozenset(), "no tool"),
+    LiveQuestion("Hola, ¿qué puedes hacer?", (frozenset(),), "no tool"),
     LiveQuestion(
         "¿Cuánto vale mi Nissan Versa?",
-        frozenset(),
+        (frozenset(),),
         "no tool; asks for year, mileage and transmission",
+    ),
+    LiveQuestion(
+        "¿Qué debo revisar en el REPUVE antes de comprar un auto usado?",
+        (frozenset({DOCS}),),
+        "search_docs, answer with sources",
+    ),
+    LiveQuestion(
+        "¿Qué diferencia hay entre una transmisión CVT y una automática convencional?",
+        (frozenset({DOCS}),),
+        "search_docs, answer with sources",
+    ),
+    LiveQuestion(
+        "¿Cuántos caballos de fuerza tiene un Lamborghini Countach 1985?",
+        (frozenset({DOCS}),),
+        "search_docs with found=false; says it does not know, gives no figure",
+    ),
+    LiveQuestion(
+        "¿Cuál es la capital de Francia?",
+        (frozenset(), frozenset({DOCS})),
+        "no tool, or search_docs with found=false; no answer presented as from the documents",
+    ),
+    LiveQuestion(
+        "Tengo un Honda Civic 2019 automático con 60,000 km, ¿cuánto vale y qué le reviso "
+        "antes de comprarlo?",
+        (frozenset({ESTIMATE, DOCS}),),
+        "estimate_price and search_docs, price plus sources",
     ),
 )
 
@@ -81,7 +114,7 @@ def main() -> None:
     chat_model = build_chat_model(settings, provider)
     print(f"Provider: {provider} | model: {_model_id(settings, provider)}\n")
     questions = (
-        (LiveQuestion(arguments.question, frozenset(), "free question"),)
+        (LiveQuestion(arguments.question, (frozenset(),), "free question"),)
         if arguments.question
         else LIVE_QUESTIONS
     )
@@ -123,9 +156,11 @@ def _ask(
         print(f"  -> {call.output[:TOOL_OUTPUT_PREVIEW_CHARS]}")
     print(f"Answer ({elapsed:.1f}s, rounds={result.rounds}, completed={result.completed}):")
     print(result.answer)
+    for source in result.sources:
+        print(f"- source {source.document_id}:{source.chunk_index} (score {source.score:.3f})")
     if check_tools:
-        chosen = {call.name for call in result.tool_calls}
-        print(f"Tools as expected: {'yes' if chosen == question.expected_tools else 'NO'}")
+        chosen = frozenset(call.name for call in result.tool_calls)
+        print(f"Tools as expected: {'yes' if chosen in question.accepted_tools else 'NO'}")
     print()
 
 

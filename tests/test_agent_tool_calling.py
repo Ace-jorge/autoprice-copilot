@@ -4,7 +4,13 @@ import json
 from typing import Any
 
 import pytest
-from fakes import FakePriceModel, FakeToolCallingModel, tool_call_message
+from fakes import (
+    FakePriceModel,
+    FakeRetriever,
+    FakeToolCallingModel,
+    retrieved_chunk,
+    tool_call_message,
+)
 from langchain_core.messages import AIMessage, SystemMessage, ToolMessage
 from langchain_core.tools import BaseTool
 
@@ -16,6 +22,7 @@ from autoprice_copilot.agent.tool_calling import (
 )
 from autoprice_copilot.schema import CarListing
 from autoprice_copilot.tools.langchain_tools import build_langchain_tools
+from autoprice_copilot.tools.models import SEARCH_DOCS_TOOL_NAME
 
 QUESTION = "¿Cuánto vale un Toyota Camry 2018 automático con 80,000 km?"
 CAMRY: dict[str, Any] = {
@@ -29,7 +36,14 @@ CAMRY: dict[str, Any] = {
 
 @pytest.fixture
 def tools(sample_listings: list[CarListing]) -> list[BaseTool]:
-    return build_langchain_tools(FakePriceModel(), sample_listings, 3, 2)
+    return build_langchain_tools(
+        price_model=FakePriceModel(),
+        listings=sample_listings,
+        similar_listings_limit=3,
+        similar_listings_year_window=2,
+        retriever=FakeRetriever([]),
+        docs_min_score=0.8,
+    )
 
 
 def tool_messages(model: FakeToolCallingModel, call_number: int) -> list[ToolMessage]:
@@ -189,3 +203,61 @@ def test_first_message_is_the_system_prompt_and_tools_are_bound(tools: list[Base
     assert isinstance(first, SystemMessage)
     assert first.content == SYSTEM_PROMPT
     assert [tool.name for tool in model.bound_tools] == [tool.name for tool in tools]
+
+
+@pytest.fixture
+def docs_tools(sample_listings: list[CarListing]) -> list[BaseTool]:
+    """Tools whose retriever finds one fragment above the threshold."""
+    return build_langchain_tools(
+        price_model=FakePriceModel(),
+        listings=sample_listings,
+        similar_listings_limit=3,
+        similar_listings_year_window=2,
+        retriever=FakeRetriever([retrieved_chunk(0.9)]),
+        docs_min_score=0.8,
+    )
+
+
+def test_document_answer_gets_sources_appended(docs_tools: list[BaseTool]) -> None:
+    model = FakeToolCallingModel(
+        responses=[
+            tool_call_message((SEARCH_DOCS_TOOL_NAME, {"query": "REPUVE"})),
+            AIMessage("Revisa que no tenga reporte de robo."),
+        ]
+    )
+
+    result = answer_with_tools(model, docs_tools, "Que reviso en el REPUVE?")
+
+    assert result.completed
+    assert result.sources == [retrieved_chunk(0.9)]
+    assert result.answer.startswith("Revisa que no tenga reporte de robo.\n\nFuentes:\n1. ")
+    assert "(repuve-consulta)" in result.answer
+
+
+def test_not_found_document_answer_has_no_sources(tools: list[BaseTool]) -> None:
+    model = FakeToolCallingModel(
+        responses=[
+            tool_call_message((SEARCH_DOCS_TOOL_NAME, {"query": "Countach"})),
+            AIMessage("No tengo informacion sobre eso en mis documentos."),
+        ]
+    )
+
+    result = answer_with_tools(model, tools, "Cuantos caballos tiene un Countach?")
+
+    assert result.completed
+    assert result.sources == []
+    assert result.answer == "No tengo informacion sobre eso en mis documentos."
+
+
+def test_incomplete_answer_carries_no_sources(docs_tools: list[BaseTool]) -> None:
+    endless = [
+        tool_call_message((SEARCH_DOCS_TOOL_NAME, {"query": "REPUVE"}))
+        for _ in range(MAX_TOOL_ROUNDS + 1)
+    ]
+    model = FakeToolCallingModel(responses=endless)
+
+    result = answer_with_tools(model, docs_tools, "Que reviso en el REPUVE?")
+
+    assert result.completed is False
+    assert result.answer == INCOMPLETE_ANSWER
+    assert result.sources == []

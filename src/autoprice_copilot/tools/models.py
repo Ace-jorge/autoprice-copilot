@@ -5,14 +5,22 @@ Validation rules are not duplicated here; inputs are turned into ``CarFeatures``
 the shared schema stays the single source of truth.
 """
 
-from typing import Literal, Self
+from typing import Literal, Self, TypeAlias
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from autoprice_copilot.pricing.base import PriceEstimate
+from autoprice_copilot.rag.base import RetrievedChunk
 from autoprice_copilot.schema import MIN_YEAR, CarListing, Currency, NonEmptyStr, Transmission
 
-ErrorCode = Literal["invalid_input", "price_model_unavailable", "unknown_tool"]
+ErrorCode = Literal["invalid_input", "price_model_unavailable", "docs_unavailable", "unknown_tool"]
+
+ESTIMATE_PRICE_TOOL_NAME = "estimate_price"
+SEARCH_SIMILAR_LISTINGS_TOOL_NAME = "search_similar_listings"
+SEARCH_DOCS_TOOL_NAME = "search_docs"
+
+# agent/ and mcp_server/ import the type from here, not from rag/.
+DocumentSource: TypeAlias = RetrievedChunk
 
 MAKE_DESCRIPTION = "Car brand, e.g. Toyota, Honda, Ford."
 MODEL_DESCRIPTION = "Car model as the user said it, e.g. Camry, Civic, F-150, Highlander SE."
@@ -88,3 +96,21 @@ class SimilarListingsResult(BaseModel):
     median_price: float | None
     currency: Currency | None
     listings: list[CarListing]
+
+
+class SearchDocsInput(BaseModel):
+    """Arguments of ``search_docs``."""
+
+    query: NonEmptyStr = Field(
+        description="The user's question rewritten as a short search query, in Spanish."
+    )
+
+
+class SearchDocsResult(BaseModel):
+    """Document fragments relevant to a query, or ``found=False`` with a note for the LLM."""
+
+    model_config = ConfigDict(frozen=True)
+
+    found: bool
+    sources: list[DocumentSource]
+    note: str | None = None
