@@ -2,6 +2,7 @@
 
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 import chromadb
@@ -171,6 +172,33 @@ def test_empty_index_raises_not_available_instead_of_returning_nothing(tmp_path:
 
     with pytest.raises(RetrieverNotAvailableError, match="empty"):
         _retriever(tmp_path)
+
+
+class FixedVectorEmbedder:
+    """Unit vectors chosen by hand, so the expected cosine scores are exact."""
+
+    DOCUMENT_VECTORS = {"same": [1.0, 0.0], "orthogonal": [0.0, 1.0], "opposite": [-1.0, 0.0]}
+
+    def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
+        return [self.DOCUMENT_VECTORS[text.rsplit(": ", 1)[1]] for text in texts]
+
+    def embed_query(self, text: str) -> list[float]:
+        return [1.0, 0.0]
+
+
+def test_scores_are_cosine_similarity_not_another_distance(tmp_path: Path) -> None:
+    # The calibrated RAG_MIN_SCORE only means something if score == cosine similarity.
+    # With L2 on unit vectors the order would not change, so only exact scores catch it.
+    chunks = [_chunk(name, 0, "", name) for name in FixedVectorEmbedder.DOCUMENT_VECTORS]
+    embedder = FixedVectorEmbedder()
+    build_index(chunks, embedder, tmp_path, MODEL_ID, REVISION)
+    retriever = ChromaRetriever(tmp_path, embedder, MODEL_ID, REVISION, top_k=3)
+
+    scores = {chunk.document_id: chunk.score for chunk in retriever.search("consulta")}
+
+    assert scores["same"] == pytest.approx(1.0, abs=1e-6)
+    assert scores["orthogonal"] == pytest.approx(0.0, abs=1e-6)
+    assert scores["opposite"] == pytest.approx(-1.0, abs=1e-6)
 
 
 def test_building_with_no_chunks_is_rejected(tmp_path: Path) -> None:
