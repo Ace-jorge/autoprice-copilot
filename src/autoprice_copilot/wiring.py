@@ -5,15 +5,19 @@ Everything else depends on ports (``PriceModel``, ``Retriever``, ``get_chat_mode
 implementations without touching the code that uses them.
 """
 
+from collections.abc import Sequence
+
 from langchain_core.language_models import BaseChatModel
 from langchain_core.tools import BaseTool
 
-from autoprice_copilot.config import ProviderName, Settings
+from autoprice_copilot.agent.copilot import CopilotAgent
+from autoprice_copilot.agent.resilience import RetryPolicy
+from autoprice_copilot.config import NO_FALLBACK, ProviderName, Settings
 from autoprice_copilot.data.storage import load_all_listings
 from autoprice_copilot.pricing.base import PriceModel
 from autoprice_copilot.pricing.baseline import BaselinePriceModel
 from autoprice_copilot.pricing.radar import AutoPriceRadarModel
-from autoprice_copilot.providers.factory import get_chat_model
+from autoprice_copilot.providers.factory import ProviderNotConfiguredError, get_chat_model
 from autoprice_copilot.rag.base import Embedder, Retriever
 from autoprice_copilot.rag.chroma_store import ChromaRetriever
 from autoprice_copilot.rag.embeddings import SentenceTransformerEmbedder
@@ -78,3 +82,42 @@ def build_tools(settings: Settings) -> list[BaseTool]:
         retriever=build_retriever(settings),
         docs_min_score=settings.rag_min_score,
     )
+
+
+def build_retry_policy(settings: Settings) -> RetryPolicy:
+    """Attempts per provider and the exponential waits between them."""
+    return RetryPolicy(
+        max_attempts=settings.llm_max_attempts,
+        initial_wait_seconds=settings.llm_retry_initial_seconds,
+        max_wait_seconds=settings.llm_retry_max_seconds,
+    )
+
+
+def build_agent(
+    settings: Settings, providers: Sequence[ProviderName] | None = None
+) -> CopilotAgent:
+    """Build the agent with ``providers`` in order, or ``DEFAULT_PROVIDER`` + its fallback.
+
+    Passing ``providers=["gemini"]`` gives that provider alone, without fallback: the
+    evaluation needs it so one provider's metrics never include the other's answers.
+    Raises ``ProviderNotConfiguredError`` at startup if a provider's key or model is missing.
+    """
+    names = list(providers) if providers else default_providers(settings)
+    chat_models = []
+    for position, name in enumerate(names):
+        try:
+            chat_models.append((name, build_chat_model(settings, name)))
+        except ProviderNotConfiguredError as error:
+            if providers or position == 0:
+                raise
+            raise ProviderNotConfiguredError(
+                f"{error} To run without a fallback, set FALLBACK_PROVIDER={NO_FALLBACK}."
+            ) from error
+    return CopilotAgent(chat_models, build_tools(settings), build_retry_policy(settings))
+
+
+def default_providers(settings: Settings) -> list[ProviderName]:
+    """``DEFAULT_PROVIDER`` followed by ``FALLBACK_PROVIDER`` unless it is ``none``."""
+    if settings.fallback_provider == NO_FALLBACK:
+        return [settings.default_provider]
+    return [settings.default_provider, settings.fallback_provider]

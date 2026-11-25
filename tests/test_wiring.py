@@ -5,20 +5,23 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fakes import SETTINGS_ENV_VARS, FakeSentenceTransformer
+from fakes import SETTINGS_ENV_VARS, FakeSentenceTransformer, FakeToolCallingModel
 
+from autoprice_copilot import wiring
 from autoprice_copilot.config import Settings
 from autoprice_copilot.data.storage import ListingsNotAvailableError, save_listings, split_path
 from autoprice_copilot.pricing.base import PriceModelNotAvailableError
 from autoprice_copilot.pricing.baseline import BaselinePriceModel
 from autoprice_copilot.pricing.radar import AutoPriceRadarModel
 from autoprice_copilot.providers import gemini, nvidia_nim
+from autoprice_copilot.providers.factory import ProviderNotConfiguredError
 from autoprice_copilot.rag import embeddings
 from autoprice_copilot.rag.base import Retriever, RetrieverNotAvailableError
 from autoprice_copilot.rag.chroma_store import build_index
 from autoprice_copilot.rag.documents import split_document
 from autoprice_copilot.schema import CarListing
 from autoprice_copilot.wiring import (
+    build_agent,
     build_chat_model,
     build_embedder,
     build_price_model,
@@ -171,6 +174,7 @@ def test_build_chat_model_uses_default_provider_unless_one_is_given(
     monkeypatch.setattr(gemini, "ChatGoogleGenerativeAI", RecordingChatModel)
     settings = Settings(
         default_provider=default_provider,
+        fallback_provider="none",
         nvidia_api_key="k",
         nvidia_model_id="nvidia/fake",
         google_api_key="k",
@@ -180,3 +184,60 @@ def test_build_chat_model_uses_default_provider_unless_one_is_given(
     model = build_chat_model(settings, requested)  # type: ignore[arg-type]
 
     assert model.kwargs["model"] == expected_model
+
+
+@pytest.fixture
+def agent_parts(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Fake chat models and no tools; returns the providers whose model was built."""
+    built: list[str] = []
+
+    def fake_chat_model(settings: Settings, provider: str | None = None) -> FakeToolCallingModel:
+        built.append(provider or settings.default_provider)
+        return FakeToolCallingModel(responses=[])
+
+    monkeypatch.setattr(wiring, "build_chat_model", fake_chat_model)
+    monkeypatch.setattr(wiring, "build_tools", lambda settings: [])
+    return built
+
+
+def test_build_agent_tries_default_then_fallback(agent_parts: list[str]) -> None:
+    agent = build_agent(Settings(default_provider="nvidia_nim", fallback_provider="gemini"))
+
+    assert agent.providers == ["nvidia_nim", "gemini"]
+    assert agent_parts == ["nvidia_nim", "gemini"]
+
+
+def test_build_agent_with_fallback_none_uses_only_the_default(agent_parts: list[str]) -> None:
+    agent = build_agent(Settings(default_provider="gemini", fallback_provider="none"))
+
+    assert agent.providers == ["gemini"]
+
+
+def test_build_agent_with_explicit_providers_has_no_fallback(agent_parts: list[str]) -> None:
+    agent = build_agent(Settings(), providers=["gemini"])
+
+    assert agent.providers == ["gemini"]
+    assert agent_parts == ["gemini"]
+
+
+def test_fallback_without_key_fails_at_startup_saying_how_to_turn_it_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(nvidia_nim, "ChatNVIDIA", RecordingChatModel)
+    monkeypatch.setattr(wiring, "build_tools", lambda settings: [])
+    settings = Settings(nvidia_api_key="k", nvidia_model_id="nvidia/fake")
+
+    with pytest.raises(ProviderNotConfiguredError, match="FALLBACK_PROVIDER=none"):
+        build_agent(settings)
+
+
+def test_retry_policy_comes_from_settings() -> None:
+    policy = wiring.build_retry_policy(
+        Settings(llm_max_attempts=4, llm_retry_initial_seconds=1.0, llm_retry_max_seconds=8.0)
+    )
+
+    assert (policy.max_attempts, policy.initial_wait_seconds, policy.max_wait_seconds) == (
+        4,
+        1.0,
+        8.0,
+    )
