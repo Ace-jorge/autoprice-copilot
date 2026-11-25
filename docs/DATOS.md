@@ -184,3 +184,51 @@ El código está en `src/autoprice_copilot/pricing/baseline.py`.
 ### Seguridad del archivo del modelo
 
 `joblib` guarda con `pickle`, y **cargar un pickle puede ejecutar código**. Solo se carga el archivo que genera `scripts/train_price_model.py` en la máquina propia, dentro de `data/models/` (fuera de git). Nunca se carga un `.joblib` descargado de internet. Al cargar, el código revisa que el contenido tenga la forma esperada y, si no, lanza `PriceModelNotAvailableError`.
+
+## Documentos del RAG
+
+> Documento de la fase 3. Se actualiza cuando cambian los documentos, el modelo de embeddings o el umbral.
+
+| Dato | Valor |
+|---|---|
+| Origen | **Elaboración propia** (`data_docs/`, en git). No se encontró en Hugging Face un dataset de reseñas o fichas de autos con una licencia confiable (ver `docs/flujo/fase-3/01-plan.md`) |
+| Idioma | Español |
+| Documentos | 27 archivos Markdown: trámites de compra en México, inspección y mecánica, conceptos técnicos, precio y guías por tipo de auto |
+| Fragmentos | 143 (por secciones `## ` y párrafos, máximo `RAG_CHUNK_MAX_CHARS` = 1000 caracteres) |
+| Reglas de redacción | Sin cifras (costos, plazos, multas, porcentajes, vigencias), sin artículos de ley, sin nombres de normas, sin URLs y sin fichas de modelos concretos. Cada archivo termina con una nota de elaboración propia después de una línea `---`, que **no** se indexa |
+| Modelo de embeddings | `intfloat/multilingual-e5-small`, licencia **MIT**, revisión fijada `614241f622f53c4eeff9890bdc4f31cfecc418b3`, 384 dimensiones, prefijos `query: ` y `passage: `, vectores normalizados |
+| Base vectorial | ChromaDB 1.5.9 en disco (`data/chroma/`, fuera de git, ~1.2 MB), métrica coseno, telemetría apagada |
+| Construcción | `uv run python scripts/build_index.py`: ~4 s con el modelo ya descargado |
+| Umbral `RAG_MIN_SCORE` | **0.85** |
+
+### Calibración del umbral
+
+`uv run python scripts/check_retrieval.py` (2026-11-24): mejor puntuación de 12 preguntas que los documentos **sí** cubren y 8 que **no** cubren (fichas de modelos y temas ajenos).
+
+| # | Pregunta | Grupo | Mejor puntuación | Mejor fragmento | Pasa |
+|---|---|---|---|---|---|
+| 1 | ¿Qué debo revisar en el REPUVE antes de comprar un auto usado? | con respuesta | 0.916 | repuve-consulta:0 | sí |
+| 2 | ¿Qué documentos debe tener un auto seminuevo? | con respuesta | 0.936 | documentos-seminuevo:5 | sí |
+| 3 | ¿Qué es un endoso en la factura de un auto? | con respuesta | 0.928 | factura-y-refacturacion:2 | sí |
+| 4 | ¿Cómo sé si un auto estuvo inundado? | con respuesta | 0.888 | senales-choque-inundacion:2 | sí |
+| 5 | ¿Cómo detecto si le bajaron el kilometraje a un auto? | con respuesta | 0.906 | kilometraje-alterado:0 | sí |
+| 6 | ¿Qué diferencia hay entre una transmisión CVT y una automática? | con respuesta | 0.898 | tipos-de-transmision:0 | sí |
+| 7 | ¿Qué significa que las llantas se gasten de un solo lado? | con respuesta | 0.871 | llantas:0 | sí |
+| 8 | ¿Para qué sirve un escáner OBD-II al comprar un auto? | con respuesta | 0.922 | escaner-obd2:0 | sí |
+| 9 | ¿Cómo pago de forma segura al comprarle un auto a un particular? | con respuesta | 0.893 | pagos-seguros-y-fraudes:2 | sí |
+| 10 | ¿Qué debe incluir un contrato de compraventa de un auto? | con respuesta | 0.915 | contrato-compraventa:1 | sí |
+| 11 | ¿Qué es la tracción integral? | con respuesta | 0.885 | tipos-de-traccion:0 | sí |
+| 12 | ¿Qué reviso en una pickup usada que se usó para trabajo? | con respuesta | 0.913 | guia-pickup:0 | sí |
+| 13 | ¿Cuántos caballos de fuerza tiene un Lamborghini Countach 1985? | sin respuesta | 0.783 | tipos-de-transmision:0 | no |
+| 14 | ¿Cuántos kilómetros por litro rinde un Nissan Versa 2020? | sin respuesta | 0.821 | mantenimiento-preventivo:1 | no |
+| 15 | ¿De cuántos litros es el tanque de una Toyota Hilux? | sin respuesta | 0.811 | mantenimiento-preventivo:1 | no |
+| 16 | ¿Qué motor trae el Ford Mustang 1967? | sin respuesta | 0.799 | tipos-de-transmision:4 | no |
+| 17 | ¿Cuál es la capital de Francia? | sin respuesta | 0.747 | pagos-seguros-y-fraudes:1 | no |
+| 18 | ¿Quién ganó el mundial de futbol de 2010? | sin respuesta | 0.708 | documentos-seminuevo:1 | no |
+| 19 | Dame una receta de enchiladas verdes. | sin respuesta | 0.824 | prueba-de-manejo:5 | no |
+| 20 | ¿Cómo instalo Python en Windows? | sin respuesta | 0.784 | escaner-obd2:2 | no |
+
+- **Con respuesta:** de 0.871 a 0.936. **Sin respuesta:** de 0.708 a 0.824. Los grupos no se enciman.
+- Se eligió el **punto medio del hueco** (0.85): deja el mismo margen hacia los dos lados en vez de pegarse a la pregunta con respuesta más baja (0.871), que dejaría sin margen a una pregunta parecida.
+- **Margen estrecho:** 0.026 sobre la pregunta sin respuesta más alta ("receta de enchiladas", 0.824) y 0.021 bajo la pregunta con respuesta más baja (desgaste de llantas, 0.871). Con 20 preguntas la calibración es indicativa, no estadística; la evaluación de la fase 4 la pone a prueba con más casos.
+- Las preguntas de fichas técnicas ("¿cuántos km por litro rinde un Versa 2020?", 0.821) quedan cerca del umbral porque los documentos sí hablan de consumo y mantenimiento en general. Son el caso más difícil para el "no sé".
