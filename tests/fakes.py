@@ -5,26 +5,34 @@ makes this work with ``--import-mode=importlib``.
 """
 
 import hashlib
+import itertools
 import math
 import re
+from collections import Counter
 from collections.abc import Sequence
 from typing import Any
 
 import numpy as np
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, BaseMessage
+from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
+from langchain_core.tools import BaseTool
 from pydantic import Field
 
+from autoprice_copilot.agent.copilot import CopilotAgent
+from autoprice_copilot.agent.resilience import RetryPolicy
 from autoprice_copilot.pricing.base import PriceEstimate
 from autoprice_copilot.rag.base import RetrievedChunk, RetrieverNotAvailableError
 from autoprice_copilot.schema import CarFeatures, Currency
 
 
 class FakeToolCallingModel(BaseChatModel):
-    """Answers with ``responses`` in order and records every list of messages it got."""
+    """Answers with ``responses`` in order and records every list of messages it got.
 
-    responses: list[AIMessage]
+    A response that is an exception is raised instead, like a failing provider.
+    """
+
+    responses: list[Any]
     calls: list[list[BaseMessage]] = Field(default_factory=list)
     bound_tools: list[Any] = Field(default_factory=list)
 
@@ -42,18 +50,38 @@ class FakeToolCallingModel(BaseChatModel):
         self.calls.append(list(messages))
         if len(self.calls) > len(self.responses):
             raise AssertionError(f"Unexpected call #{len(self.calls)} to the fake model")
-        return ChatResult(generations=[ChatGeneration(message=self.responses[len(self.calls) - 1])])
+        response = self.responses[len(self.calls) - 1]
+        if isinstance(response, BaseException):
+            raise response
+        return ChatResult(generations=[ChatGeneration(message=response)])
 
 
 def tool_call_message(*calls: tuple[str, dict[str, Any]]) -> AIMessage:
-    """An ``AIMessage`` that asks for the given ``(name, arguments)`` tool calls."""
+    """An ``AIMessage`` that asks for the given ``(name, arguments)`` tool calls.
+
+    Call ids are unique across messages, as real providers make them: the agent's memory
+    pairs every call with its ``ToolMessage`` by id.
+    """
     return AIMessage(
         content="",
         tool_calls=[
-            {"name": name, "args": arguments, "id": f"call-{index}", "type": "tool_call"}
-            for index, (name, arguments) in enumerate(calls)
+            {"name": name, "args": arguments, "id": f"call-{next(_CALL_IDS)}", "type": "tool_call"}
+            for name, arguments in calls
         ],
     )
+
+
+_CALL_IDS = itertools.count()
+
+
+class RecordingSleep:
+    """Stands in for ``time.sleep``: records the seconds instead of waiting."""
+
+    def __init__(self) -> None:
+        self.waits: list[float] = []
+
+    def __call__(self, seconds: float) -> None:
+        self.waits.append(seconds)
 
 
 class FakePriceModel:
@@ -97,6 +125,12 @@ SETTINGS_ENV_VARS = (
     "GOOGLE_API_KEY",
     "GEMINI_MODEL_ID",
     "LLM_TEMPERATURE",
+    "NVIDIA_ENABLE_THINKING",
+    "FALLBACK_PROVIDER",
+    "LLM_MAX_ATTEMPTS",
+    "LLM_RETRY_INITIAL_SECONDS",
+    "LLM_RETRY_MAX_SECONDS",
+    "LLM_TIMEOUT_SECONDS",
     "SIMILAR_LISTINGS_LIMIT",
     "SIMILAR_LISTINGS_YEAR_WINDOW",
     "DOCS_DIR",
@@ -195,3 +229,33 @@ class FailingRetriever:
 
     def search(self, query: str) -> list[RetrievedChunk]:
         raise RetrieverNotAvailableError("There is no document index. Rebuild it.")
+
+
+def assert_memory_well_formed(messages: Sequence[BaseMessage]) -> None:
+    """The agent's memory invariant: the next turn can always be sent to a provider.
+
+    Every tool-call id of an ``AIMessage`` has exactly one ``ToolMessage``, and no empty
+    ``AIMessage`` or invalid tool call without id is left in the history.
+    """
+    answered = Counter(m.tool_call_id for m in messages if isinstance(m, ToolMessage))
+    for message in messages:
+        if not isinstance(message, AIMessage):
+            continue
+        calls = [*message.tool_calls, *message.invalid_tool_calls]
+        assert calls or message.text.strip(), f"empty AIMessage left in memory: {message!r}"
+        for call in calls:
+            assert call.get("id"), f"tool call without id left in memory: {call!r}"
+            count = answered[call["id"]]
+            assert count == 1, f"call {call['id']} has {count} ToolMessages"
+
+
+TEST_RETRY_POLICY = RetryPolicy(max_attempts=3, initial_wait_seconds=2.0, max_wait_seconds=30.0)
+
+
+def build_test_agent(
+    tools: Sequence[BaseTool],
+    *models: tuple[str, BaseChatModel],
+    sleep: RecordingSleep | None = None,
+) -> CopilotAgent:
+    """A ``CopilotAgent`` over fake chat models, with waits recorded instead of slept."""
+    return CopilotAgent(list(models), tools, TEST_RETRY_POLICY, sleep=sleep or RecordingSleep())

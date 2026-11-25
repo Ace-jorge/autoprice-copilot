@@ -12,11 +12,13 @@ dependencies = [
     "langchain-core>=1.8.4",
     "langchain-google-genai>=4.5.2",
     "langchain-nvidia-ai-endpoints>=1.5.0",
+    "langgraph>=1.2.24",
     "numpy>=2.4.6",
     "pandas>=3.1.1",
     "pyarrow>=26.0.1",
     "pydantic>=2",
     "pydantic-settings>=2.16.3",
+    "pyyaml>=6.0.4",
     "scikit-learn>=1.9.1",
     "sentence-transformers>=6.3.0",
     "torch>=2.15.0",
@@ -79,6 +81,7 @@ forbidden_modules = [
     "autoprice_copilot.tools",
     "autoprice_copilot.agent",
     "autoprice_copilot.wiring",
+    "autoprice_copilot.evals",
 ]
 
 [[tool.importlinter.contracts]]
@@ -161,6 +164,7 @@ source_modules = [
     "autoprice_copilot.tools",
     "autoprice_copilot.agent",
     "autoprice_copilot.wiring",
+    "autoprice_copilot.evals",
     "autoprice_copilot.pricing.base",
     "autoprice_copilot.pricing.radar",
 ]
@@ -180,6 +184,7 @@ source_modules = [
     "autoprice_copilot.tools",
     "autoprice_copilot.agent",
     "autoprice_copilot.wiring",
+    "autoprice_copilot.evals",
 ]
 forbidden_modules = ["datasets"]
 allow_indirect_imports = true
@@ -196,7 +201,9 @@ source_modules = [
     "autoprice_copilot.tools",
     "autoprice_copilot.agent",
     "autoprice_copilot.wiring",
+    "autoprice_copilot.evals",
     "autoprice_copilot.providers.factory",
+    "autoprice_copilot.providers.errors",
     "autoprice_copilot.providers.gemini",
 ]
 forbidden_modules = ["langchain_nvidia_ai_endpoints"]
@@ -214,7 +221,9 @@ source_modules = [
     "autoprice_copilot.tools",
     "autoprice_copilot.agent",
     "autoprice_copilot.wiring",
+    "autoprice_copilot.evals",
     "autoprice_copilot.providers.factory",
+    "autoprice_copilot.providers.errors",
     "autoprice_copilot.providers.nvidia_nim",
 ]
 forbidden_modules = ["langchain_google_genai"]
@@ -232,6 +241,7 @@ source_modules = [
     "autoprice_copilot.tools",
     "autoprice_copilot.agent",
     "autoprice_copilot.wiring",
+    "autoprice_copilot.evals",
     "autoprice_copilot.rag.base",
     "autoprice_copilot.rag.documents",
     "autoprice_copilot.rag.embeddings",
@@ -251,9 +261,77 @@ source_modules = [
     "autoprice_copilot.tools",
     "autoprice_copilot.agent",
     "autoprice_copilot.wiring",
+    "autoprice_copilot.evals",
     "autoprice_copilot.rag.base",
     "autoprice_copilot.rag.documents",
     "autoprice_copilot.rag.chroma_store",
 ]
 forbidden_modules = ["sentence_transformers", "torch"]
 allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "langgraph is imported directly only by the agent"
+type = "forbidden"
+source_modules = [
+    "autoprice_copilot.schema",
+    "autoprice_copilot.config",
+    "autoprice_copilot.data",
+    "autoprice_copilot.pricing",
+    "autoprice_copilot.providers",
+    "autoprice_copilot.rag",
+    "autoprice_copilot.tools",
+    "autoprice_copilot.wiring",
+    "autoprice_copilot.evals",
+]
+forbidden_modules = ["langgraph"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "yaml is imported directly only by the evaluation cases loader"
+type = "forbidden"
+source_modules = [
+    "autoprice_copilot.schema",
+    "autoprice_copilot.config",
+    "autoprice_copilot.data",
+    "autoprice_copilot.pricing",
+    "autoprice_copilot.providers",
+    "autoprice_copilot.rag",
+    "autoprice_copilot.tools",
+    "autoprice_copilot.agent",
+    "autoprice_copilot.wiring",
+    "autoprice_copilot.evals.records",
+    "autoprice_copilot.evals.scoring",
+    "autoprice_copilot.evals.report",
+]
+forbidden_modules = ["yaml"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+# evals -> agent -> providers.errors is a legitimate chain, so only direct imports count.
+name = "evals is an entry layer: no wiring, data, pricing, rag or providers"
+type = "forbidden"
+source_modules = ["autoprice_copilot.evals"]
+forbidden_modules = [
+    "autoprice_copilot.wiring",
+    "autoprice_copilot.data",
+    "autoprice_copilot.pricing",
+    "autoprice_copilot.rag",
+    "autoprice_copilot.providers",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "nothing else in the package imports evals"
+type = "forbidden"
+source_modules = [
+    "autoprice_copilot.schema",
+    "autoprice_copilot.config",
+    "autoprice_copilot.data",
+    "autoprice_copilot.pricing",
+    "autoprice_copilot.providers",
+    "autoprice_copilot.rag",
+    "autoprice_copilot.tools",
+    "autoprice_copilot.agent",
+    "autoprice_copilot.wiring",
+]
+forbidden_modules = ["autoprice_copilot.evals"]

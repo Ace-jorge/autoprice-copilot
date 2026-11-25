@@ -17,20 +17,23 @@ ELLIPSIS = "…"
 
 
 class ToolOutput(Protocol):
-    """What citations need from a tool call record: which tool ran and its JSON output."""
+    """What citations need from a tool call record: which tool ran and its JSON output.
+
+    ``output`` is ``None`` for a call that never ran.
+    """
 
     @property
-    def name(self) -> str: ...
+    def name(self) -> str | None: ...
 
     @property
-    def output(self) -> str: ...
+    def output(self) -> str | None: ...
 
 
 def collect_sources(records: Sequence[ToolOutput]) -> list[DocumentSource]:
     """Sources of every successful ``search_docs`` call, without repeats, in order."""
     sources: dict[tuple[str, int], DocumentSource] = {}
     for record in records:
-        if record.name != SEARCH_DOCS_TOOL_NAME:
+        if record.name != SEARCH_DOCS_TOOL_NAME or record.output is None:
             continue
         try:
             result = SearchDocsResult.model_validate_json(record.output)
