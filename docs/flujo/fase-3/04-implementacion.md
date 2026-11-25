@@ -114,7 +114,7 @@ sentence-transformers                    6.3.0
 torch                                    2.15.0+cpu
 ```
 
-**(c) Tiempo del job de CI:** antes (PR #2, corrida `45526861656`): 3.11 en **21 s** y 3.12 en **28 s**. Después: ver la sección 10.
+**(c) Tiempo del job de CI:** antes (PR #2, corrida `45526861656`): 3.11 en **21 s** y 3.12 en **28 s**. Después (PR #3, corridas `45537355090` y `45537397652`): **52 a 54 s** por job. Sube unos 30 s por instalar `torch` de CPU, `chromadb` y `sentence-transformers`, sin ningún paquete de CUDA.
 
 ## 5. Configuración (instrucción 4)
 
@@ -712,7 +712,8 @@ Contracts: 13 kept, 0 broken.
 
 ### PR y CI
 
-Pendiente: se completa al abrir el PR.
+- **PR #3** "Fase 3: RAG con embeddings locales, Chroma y search_docs con citas", `fase-3-rag` → `main`.
+- **CI en verde** sobre `b15321d` (último commit de código y docs): "Lint and tests" en Python **3.11** y **3.12** `pass` (2 corridas: `push` y `pull_request`, de 52 a 54 s cada job). Este último cambio, que solo agrega esta sección, vuelve a correr el CI.
 
 ## 11. Riesgos y dudas para el coordinador
 
