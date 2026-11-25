@@ -1,6 +1,7 @@
 """A minimal, bounded function-calling loop (the LangGraph agent replaces it in phase 4).
 
 question -> LLM -> requested tools run -> results back to the LLM -> ... -> answer.
+Sources found by ``search_docs`` are appended to a completed answer by code.
 The original ``AIMessage`` objects stay in the history untouched: Gemini 3 needs the
 "thought signatures" they carry when the conversation continues after a tool call.
 """
@@ -13,10 +14,11 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.messages.tool import ToolCall
 from langchain_core.tools import BaseTool
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
+from autoprice_copilot.agent.citations import append_sources, collect_sources
 from autoprice_copilot.agent.prompts import SYSTEM_PROMPT
-from autoprice_copilot.tools.models import ToolError
+from autoprice_copilot.tools.models import DocumentSource, ToolError
 
 logger = logging.getLogger(__name__)
 
@@ -39,7 +41,11 @@ class ToolCallRecord(BaseModel):
 
 
 class ToolCallingResult(BaseModel):
-    """The final answer plus what happened on the way (for scripts and tests)."""
+    """The final answer plus what happened on the way (for scripts and tests).
+
+    ``sources`` are the document fragments cited at the end of ``answer``; they are only
+    set when the answer is ``completed``.
+    """
 
     model_config = ConfigDict(frozen=True)
 
@@ -47,6 +53,7 @@ class ToolCallingResult(BaseModel):
     tool_calls: list[ToolCallRecord]
     rounds: int
     completed: bool
+    sources: list[DocumentSource] = Field(default_factory=list)
 
 
 def answer_with_tools(
@@ -69,8 +76,13 @@ def answer_with_tools(
             if not response.text.strip():
                 logger.warning("LLM returned an empty answer without tool calls")
                 return _incomplete(records, rounds)
+            sources = collect_sources(records)
             return ToolCallingResult(
-                answer=response.text, tool_calls=records, rounds=rounds, completed=True
+                answer=append_sources(response.text, sources),
+                tool_calls=records,
+                rounds=rounds,
+                completed=True,
+                sources=sources,
             )
         if rounds == MAX_TOOL_ROUNDS:
             break
