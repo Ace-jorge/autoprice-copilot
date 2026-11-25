@@ -123,8 +123,40 @@ def test_loop_stops_after_max_tool_rounds(tools: list[BaseTool]) -> None:
     assert len(result.tool_calls) == MAX_TOOL_ROUNDS
 
 
+def test_invalid_tool_call_arguments_end_the_loop_as_incomplete(tools: list[BaseTool]) -> None:
+    broken = AIMessage(
+        content="",
+        invalid_tool_calls=[
+            {
+                "type": "invalid_tool_call",
+                "name": "estimate_price",
+                "args": '{"make": "Toyota", "year": 20',
+                "id": "call-0",
+                "error": "Malformed JSON",
+            }
+        ],
+    )
+    model = FakeToolCallingModel(responses=[broken])
+
+    result = answer_with_tools(model, tools, QUESTION)
+
+    assert result.completed is False
+    assert result.answer == INCOMPLETE_ANSWER
+    assert len(model.calls) == 1
+    assert result.tool_calls == []
+
+
+def test_empty_answer_without_tool_calls_is_incomplete(tools: list[BaseTool]) -> None:
+    model = FakeToolCallingModel(responses=[AIMessage(content="")])
+
+    result = answer_with_tools(model, tools, QUESTION)
+
+    assert result.completed is False
+    assert result.answer == INCOMPLETE_ANSWER
+
+
 def test_answer_text_ignores_non_text_content_blocks(tools: list[BaseTool]) -> None:
-    blocks = [{"type": "text", "text": "Hola"}]
+    blocks = [{"type": "thinking", "thinking": "internal"}, {"type": "text", "text": "Hola"}]
     model = FakeToolCallingModel(responses=[AIMessage(content=blocks)])
 
     result = answer_with_tools(model, tools, "Hola")

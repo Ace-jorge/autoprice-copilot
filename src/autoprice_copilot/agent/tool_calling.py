@@ -23,10 +23,9 @@ logger = logging.getLogger(__name__)
 # Rounds of tool execution. After the last one the LLM gets one more call to answer;
 # if it still asks for tools, they are not run and the result is marked incomplete.
 MAX_TOOL_ROUNDS = 3
-# Shown to the user (in Spanish, like every answer) when the loop hits MAX_TOOL_ROUNDS.
-INCOMPLETE_ANSWER = (
-    "No pude completar la respuesta: se alcanzó el límite de consultas a las herramientas."
-)
+# Shown to the user (in Spanish, like every answer) when the loop ends without a usable
+# answer. The reason goes to the log, not to the user.
+INCOMPLETE_ANSWER = "No pude completar la respuesta. Intenta de nuevo o reformula la pregunta."
 
 
 class ToolCallRecord(BaseModel):
@@ -62,6 +61,14 @@ def answer_with_tools(
         response: AIMessage = model.invoke(messages)
         messages.append(response)
         if not response.tool_calls:
+            if response.invalid_tool_calls:
+                logger.warning(
+                    "LLM sent tool calls with invalid arguments: %s", response.invalid_tool_calls
+                )
+                return _incomplete(records, rounds)
+            if not response.text.strip():
+                logger.warning("LLM returned an empty answer without tool calls")
+                return _incomplete(records, rounds)
             return ToolCallingResult(
                 answer=response.text, tool_calls=records, rounds=rounds, completed=True
             )
@@ -72,8 +79,13 @@ def answer_with_tools(
             records.append(record)
             messages.append(ToolMessage(record.output, tool_call_id=call["id"], name=call["name"]))
     logger.warning("Stopped after %d tool rounds without a final answer", MAX_TOOL_ROUNDS)
+    return _incomplete(records, MAX_TOOL_ROUNDS)
+
+
+def _incomplete(records: list[ToolCallRecord], rounds: int) -> ToolCallingResult:
+    """A result the caller can tell apart from a real answer (``completed=False``)."""
     return ToolCallingResult(
-        answer=INCOMPLETE_ANSWER, tool_calls=records, rounds=MAX_TOOL_ROUNDS, completed=False
+        answer=INCOMPLETE_ANSWER, tool_calls=records, rounds=rounds, completed=False
     )
 
 
