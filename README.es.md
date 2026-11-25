@@ -1,6 +1,6 @@
 # AutoPrice Copilot
 
-> 🚧 **En construcción.** Este repositorio se construye por fases. Hoy tiene el esquema de datos, un dataset descargado de Hugging Face y un modelo de precio baseline.
+> 🚧 **En construcción.** Este repositorio se construye por fases. Hoy tiene el esquema de datos, un dataset de Hugging Face, un modelo de precio baseline y dos herramientas que los LLM en vivo llaman con function calling.
 
 AutoPrice Copilot será un asistente de IA que responde preguntas sobre autos seminuevos (precio justo, comparación con anuncios similares, dudas técnicas de modelos), pensado para el mercado mexicano. Está planeado como la capa conversacional de AutoPrice Radar, un proyecto aparte de ML para valuación de autos.
 
@@ -11,7 +11,10 @@ AutoPrice Copilot será un asistente de IA que responde preguntas sobre autos se
 - `schema.py`: `CarFeatures` (un auto sin su precio) y `CarListing` (características + precio), compartidos con AutoPrice Radar.
 - `data/`: mapeo del dataset de Hugging Face [`vumichien/kagglex-cohort4`](https://huggingface.co/datasets/vumichien/kagglex-cohort4) a `CarListing`.
 - `pricing/`: la interfaz `PriceModel`, un baseline con scikit-learn y un stub donde se conectará el modelo de AutoPrice Radar.
-- `config.py` (configuración desde variables de entorno) y `wiring.py` (elige el modelo de precio).
+- `tools/`: `estimate_price` y `search_similar_listings`, implementadas una sola vez, con errores estructurados para el LLM.
+- `providers/`: `get_chat_model(provider)` devuelve un modelo de chat de LangChain para **NVIDIA NIM** (Nemotron) o **Google Gemini**.
+- `agent/`: un ciclo mínimo y acotado de function calling y el prompt de sistema (el agente con LangGraph llega en la fase 4).
+- `config.py` (configuración desde variables de entorno) y `wiring.py` (arma el modelo de precio, las herramientas y el modelo de chat).
 - CI en Python 3.11 y 3.12: `ruff`, `import-linter` (reglas de arquitectura) y `pytest`.
 
 **Sobre los datos:** datos de EE.UU. como proxy; esquema listo para datos mexicanos de AutoPrice Radar. Los precios están en USD y nunca se convierten a pesos. La licencia (`apache-2.0`) es la que declara la ficha del dataset, y la ficha no documenta de dónde vienen los datos. Detalles, supuestos y métricas: [`docs/DATOS.md`](docs/DATOS.md).
@@ -36,3 +39,27 @@ uv run python scripts/train_price_model.py
 ```
 
 La configuración se lee solo de variables de entorno (ver `.env.example`). Para usar un archivo `.env` local: `uv run --env-file .env <comando>`. Para correr las pruebas no se necesita ninguna llave.
+
+## Preguntarle a un LLM en vivo (function calling)
+
+1. Copia `.env.example` a `.env` (guárdalo como UTF-8 **sin BOM**) y llena `NVIDIA_API_KEY` (build.nvidia.com) y `GOOGLE_API_KEY` (Google AI Studio). Usa cuentas gratuitas: sin método de pago en NVIDIA y un proyecto de Google **sin facturación**, para que un error nunca cueste dinero.
+2. Descarga los datos y entrena el baseline (arriba).
+3. Corre el set fijo de preguntas, o tu propia pregunta:
+
+```bash
+uv run --env-file .env python scripts/ask.py --provider nvidia_nim
+uv run --env-file .env python scripts/ask.py --provider gemini --pause 5 "¿Cuánto vale un Toyota Camry 2018 automático con 80,000 km?"
+```
+
+### Probado en vivo y con mocks
+
+| Componente | Cómo se probó |
+|---|---|
+| NVIDIA NIM, `nvidia/nemotron-3.5-lightning-30b-a3b` | **En vivo**, 2026-11-24 (6 preguntas fijas) |
+| Google Gemini, `gemini-3.5-flash-lite` | **En vivo**, 2026-11-24 (6 preguntas fijas) |
+| Herramientas, ciclo de function calling, factory de proveedores | Pruebas automáticas con un modelo de chat falso y clases de SDK falsas (sin red ni llaves) |
+
+- **Por qué Nemotron y no DeepSeek:** NVIDIA retiró el endpoint gratuito de DeepSeek. El modelo es solo `NVIDIA_MODEL_ID`, así que volver a DeepSeek no requiere cambiar código.
+- **Por qué Gemini 3.5 Flash-Lite:** el día de la prueba `gemini-3.8-flash` respondía 503 ("high demand"). Flash-Lite es gratuito, estable y soporta function calling. La página de precios de Google muestra los precios de pago de `gemini-3.8-flash` "through December 31, 2026"; conviene revisar el free tier después de esa fecha.
+- **Free tier de Gemini y tus datos:** en el free tier Google puede usar las preguntas para mejorar sus productos. No envíes datos personales.
+- **Limitación conocida:** el baseline devuelve un precio aunque la marca o el modelo no existan en los datos (los trata como faltantes), así que `estimate_price` no puede avisarle al LLM que el auto es desconocido. `search_similar_listings` sí lo dice (`total_matches = 0`).
