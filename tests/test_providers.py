@@ -28,6 +28,8 @@ class RecordingChatModel:
 
 @pytest.fixture
 def fake_sdks(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Settings reads the environment: a NVIDIA_BASE_URL in the shell must not change results.
+    monkeypatch.delenv("NVIDIA_BASE_URL", raising=False)
     monkeypatch.setattr(nvidia_nim, "ChatNVIDIA", RecordingChatModel)
     monkeypatch.setattr(gemini, "ChatGoogleGenerativeAI", RecordingChatModel)
 
