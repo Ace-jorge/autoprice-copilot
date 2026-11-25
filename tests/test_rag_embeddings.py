@@ -74,4 +74,3 @@ def test_vectors_are_plain_python_floats(embedder: SentenceTransformerEmbedder) 
     assert type(vectors) is list
     assert type(vectors[0]) is list
     assert type(vectors[0][0]) is float
-

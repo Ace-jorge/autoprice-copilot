@@ -1,9 +1,12 @@
-"""Test doubles that replace the ports: a scripted chat model and price models.
+"""Test doubles that replace the ports: chat model, price models, embedder and retrievers.
 
 Imported as ``from fakes import ...``: ``pythonpath = ["tests"]`` in ``pyproject.toml``
 makes this work with ``--import-mode=importlib``.
 """
 
+import hashlib
+import math
+import re
 from collections.abc import Sequence
 from typing import Any
 
@@ -13,6 +16,7 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from pydantic import Field
 
 from autoprice_copilot.pricing.base import PriceEstimate
+from autoprice_copilot.rag.base import RetrievedChunk, RetrieverNotAvailableError
 from autoprice_copilot.schema import CarFeatures, Currency
 
 
@@ -77,3 +81,80 @@ class FailingPriceModel:
 
     def estimate(self, features: CarFeatures) -> PriceEstimate:
         raise self.error
+
+
+FAKE_EMBEDDING_DIMENSIONS = 64
+_WORD = re.compile(r"\w+")
+
+
+class FakeEmbedder:
+    """Deterministic bag-of-words vectors: texts that share words end up close.
+
+    Good enough to test search order without downloading a model. Records every text.
+    """
+
+    def __init__(self) -> None:
+        self.documents: list[str] = []
+        self.queries: list[str] = []
+
+    def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
+        self.documents.extend(texts)
+        return [_bag_of_words(text) for text in texts]
+
+    def embed_query(self, text: str) -> list[float]:
+        self.queries.append(text)
+        return _bag_of_words(text)
+
+
+class FailingEmbedder:
+    """Fails like a model that cannot be loaded or run."""
+
+    def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
+        raise RuntimeError("embedding model failed")
+
+    def embed_query(self, text: str) -> list[float]:
+        raise RuntimeError("embedding model failed")
+
+
+def _bag_of_words(text: str) -> list[float]:
+    vector = [0.0] * FAKE_EMBEDDING_DIMENSIONS
+    for word in _WORD.findall(text.lower()):
+        bucket = int(hashlib.sha256(word.encode()).hexdigest(), 16) % FAKE_EMBEDDING_DIMENSIONS
+        vector[bucket] += 1.0
+    norm = math.sqrt(sum(value * value for value in vector)) or 1.0
+    return [value / norm for value in vector]
+
+
+def retrieved_chunk(
+    score: float, document_id: str = "repuve-consulta", **fields: Any
+) -> RetrievedChunk:
+    """A ``RetrievedChunk`` with sensible defaults; override any field by name."""
+    values: dict[str, Any] = {
+        "document_id": document_id,
+        "title": "Consulta en el REPUVE",
+        "section": "Qué revisar",
+        "chunk_index": 1,
+        "text": "Que el auto no tenga reporte de robo.",
+        "score": score,
+    }
+    values.update(fields)
+    return RetrievedChunk(**values)
+
+
+class FakeRetriever:
+    """Returns ``chunks`` for every query and records the queries."""
+
+    def __init__(self, chunks: Sequence[RetrievedChunk]) -> None:
+        self.chunks = list(chunks)
+        self.queries: list[str] = []
+
+    def search(self, query: str) -> list[RetrievedChunk]:
+        self.queries.append(query)
+        return list(self.chunks)
+
+
+class FailingRetriever:
+    """Raises ``RetrieverNotAvailableError``, like a missing index."""
+
+    def search(self, query: str) -> list[RetrievedChunk]:
+        raise RetrieverNotAvailableError("There is no document index. Rebuild it.")
