@@ -42,13 +42,12 @@ class ToolCallRecord(BaseModel):
 class ToolCallingResult(BaseModel):
     """The final answer plus what happened on the way (for scripts and tests)."""
 
-    model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
+    model_config = ConfigDict(frozen=True)
 
     answer: str
     tool_calls: list[ToolCallRecord]
     rounds: int
     completed: bool
-    messages: list[BaseMessage]
 
 
 def answer_with_tools(
@@ -63,7 +62,9 @@ def answer_with_tools(
         response: AIMessage = model.invoke(messages)
         messages.append(response)
         if not response.tool_calls:
-            return _result(response.text, records, rounds, completed=True, messages=messages)
+            return ToolCallingResult(
+                answer=response.text, tool_calls=records, rounds=rounds, completed=True
+            )
         if rounds == MAX_TOOL_ROUNDS:
             break
         for call in response.tool_calls:
@@ -71,7 +72,9 @@ def answer_with_tools(
             records.append(record)
             messages.append(ToolMessage(record.output, tool_call_id=call["id"], name=call["name"]))
     logger.warning("Stopped after %d tool rounds without a final answer", MAX_TOOL_ROUNDS)
-    return _result(INCOMPLETE_ANSWER, records, MAX_TOOL_ROUNDS, completed=False, messages=messages)
+    return ToolCallingResult(
+        answer=INCOMPLETE_ANSWER, tool_calls=records, rounds=MAX_TOOL_ROUNDS, completed=False
+    )
 
 
 def _run_tool_call(tools_by_name: dict[str, BaseTool], call: ToolCall) -> ToolCallRecord:
@@ -88,16 +91,3 @@ def _run_tool_call(tools_by_name: dict[str, BaseTool], call: ToolCall) -> ToolCa
         output = str(tool.invoke(call["args"]))
     logger.info("Tool %s(%s) -> %s", call["name"], call["args"], output)
     return ToolCallRecord(name=call["name"], arguments=call["args"], output=output)
-
-
-def _result(
-    answer: str,
-    records: list[ToolCallRecord],
-    rounds: int,
-    *,
-    completed: bool,
-    messages: list[BaseMessage],
-) -> ToolCallingResult:
-    return ToolCallingResult(
-        answer=answer, tool_calls=records, rounds=rounds, completed=completed, messages=messages
-    )
