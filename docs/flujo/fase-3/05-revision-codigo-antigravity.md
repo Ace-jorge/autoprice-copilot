@@ -66,3 +66,43 @@ Ninguno.
   1. Con `gh pr view 3` y `gh pr checks 3`: que la descripción del PR #3 no contiene rutas locales ni secretos y que el CI sobre `f7cca4b` está en verde en Python 3.11 y 3.12.
   2. La condición de la instrucción 6 de `03-decision.md`: que el usuario confirmó haber leído los 27 documentos de `data_docs/` antes de aprobar el merge.
   3. Que este `05-revision-codigo-antigravity.md` y `06-veredicto.md` entren al PR antes del merge.
+
+
+---
+
+## Ronda 2
+
+> Revisor: Antigravity.
+> Cambios revisados: `f7cca4b..087a32d` (`git diff f7cca4b..HEAD`, 7 commits, 14 archivos) sobre la rama `fase-3-rag`.
+> Documentos consultados: `docs/flujo/fase-3/06-veredicto.md` (ronda 1 y adenda), `docs/flujo/fase-3/04-implementacion.md` (sección "Correcciones (ronda 2)"), `docs/DATOS.md`, `src/autoprice_copilot/rag/documents.py`, `scripts/check_retrieval.py`, `tests/fakes.py`, `tests/test_config.py`, `tests/test_rag_chroma_store.py`, `tests/test_rag_documents.py`, `tests/test_wiring.py` y los 3 documentos modificados en `data_docs/`.
+
+### Verificación ejecutada localmente
+
+- `uv run ruff check .` → `All checks passed!`
+- `uv run ruff format --check .` → `55 files already formatted`
+- `uv run lint-imports` → `Contracts: 13 kept, 0 broken.` (`Analyzed 55 files, 116 dependencies.`)
+- `$env:HF_HUB_OFFLINE="1"; uv run pytest` → `239 passed` (237 → 239, sin red ni llaves)
+- `$env:PRICE_MODEL="radar"; $env:RAG_TOP_K="1"; $env:HF_HUB_OFFLINE="1"; uv run pytest tests/test_wiring.py` → `10 passed`
+- Búsqueda en `data_docs/*.md` de `Profeco`, `https?://` y `www.`: 0 coincidencias.
+- Revisión de los 7 mensajes de commit de la ronda 2 y archivos protegidos (`docs/PROYECTO.md`, `CLAUDE.md`, `.agents/`, `.claude/`): sin secretos, sin rutas locales y sin modificaciones en archivos protegidos.
+
+### Confirmación de las instrucciones de `06-veredicto.md` (ronda 1 y adenda)
+
+1. **Métrica coseno (instrucción 1 / R1):** `tests/test_rag_chroma_store.py` (`4756440`) añade `FixedVectorEmbedder` y `test_scores_are_cosine_similarity_not_another_distance` verificando `1.0`, `0.0` y `-1.0` (`pytest.approx(..., abs=1e-6)`). `04-implementacion.md` registra que la prueba falla (`-1.0 != 0.0`) al quitar `configuration=COSINE_CONFIGURATION`. Cumplida.
+2. **Título vacío (instrucción 2 / O1):** `src/autoprice_copilot/rag/documents.py` (`9673ca5`) rechaza `# ` sin texto lanzando `DocumentFormatError` con el nombre del archivo, cubierto por `test_empty_title_is_rejected_naming_the_file` en `tests/test_rag_documents.py`. Cumplida.
+3. **Redondeo del umbral (instrucción 3 / O2):** `scripts/check_retrieval.py` (`8201b67`) redondea e imprime el punto medio a 3 decimales (`0.848`) y mantiene `RAG_MIN_SCORE` en `0.85` (dentro del hueco `0.824`–`0.871`). Cumplida.
+4. **Aislamiento de `test_wiring.py` (instrucción 4 / O3):** `SETTINGS_ENV_VARS` vive ahora en `tests/fakes.py` (`ce935a1`), reutilizada en `tests/test_config.py` (DRY) y limpiada en una fixture `autouse` de `tests/test_wiring.py`, verificado con `PRICE_MODEL=radar` y `RAG_TOP_K=1` en el entorno. Cumplida.
+5. **Redacción de documentos y recalibración (instrucciones 8–14 / U1–U4):** commit separado `92e2a76` (`docs(data): soften unverified claims in rag documents`) corrige las 4 frases exactamente según la adenda en `contrato-compraventa.md` (sin Profeco; hora de entrega como acuerdo), `repuve-consulta.md` ("suele ser gratuita; confírmalo…", sin URL) y `guia-sedan-compacto.md` ("muy comunes en México"). La guardia del corpus no cambió y sigue pasando. La recalibración tras reconstruir el índice está en `04-implementacion.md` y reflejada con honestidad en `docs/DATOS.md` (`0.916 → 0.913` y punto medio `0.848` manteniendo `0.85`). Cumplidas.
+6. **Documentación del flujo (instrucciones 5 y 6):** `05-revision-codigo-antigravity.md` y `06-veredicto.md` (ronda 1) entraron al PR en `0b0d556`, y `04-implementacion.md` agrega la sección "Correcciones (ronda 2)" con las salidas y los pendientes de la fase 4 (incluyendo la oferta de convertir a pesos con prioridad). Cumplida.
+
+### Bloqueantes
+
+Ninguno.
+
+### Recomendados
+
+Ninguno.
+
+### Opcionales
+
+Ninguno. (Solo confirmar en GitHub con `gh pr view 3` y `gh pr checks 3` la descripción del PR #3 y el CI en verde sobre `087a32d` en Python 3.11 y 3.12, e incluir esta ronda 2 de `05-revision-codigo-antigravity.md` y la ronda 2 de `06-veredicto.md` antes del merge.)

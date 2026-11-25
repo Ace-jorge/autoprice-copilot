@@ -96,3 +96,56 @@ No hay bloqueantes de arquitectura ni de restricciones. Pido una ronda 2 por dos
 12. Como cambia el texto de cuatro fragmentos, **reconstruye el índice** (`scripts/build_index.py`) y **vuelve a correr la calibración** (`scripts/check_retrieval.py`, ya con el redondeo de la instrucción 3). Pega la tabla nueva en la sección "Ronda 2" de `04-implementacion.md`. Si los grupos siguen separados y 0.85 queda dentro del hueco, `RAG_MIN_SCORE` no cambia. Si no es así, **no lo cambies**: repórtalo y decido yo. No hace falta repetir `scripts/ask.py` en vivo por estos cambios de redacción.
 13. La guardia `test_repository_documents_are_valid_and_carry_the_own_work_note` sigue pasando sin cambios. No se agrega una prueba que prohíba la palabra "Profeco": sería una regla arbitraria y bloquearía una mención correcta en el futuro (por ejemplo, al comprar en un lote o una agencia, que sí son proveedores).
 14. Commit separado: `docs(data): soften unverified claims in rag documents`.
+
+## Ronda 2 (2026-11-25)
+
+### 1. Veredicto
+
+**APROBADO**
+
+Las 14 instrucciones de la ronda 1 y de su adenda se cumplieron sin agregar nada fuera de alcance:
+
+- **Métrica coseno fijada por una prueba.** Además, se rompió a propósito: sin `COSINE_CONFIGURATION`, el vector ortogonal sale con −1.0 en vez de 0.0, que es exactamente el error silencioso que se quería atrapar.
+- **Título vacío** rechazado con el nombre del archivo.
+- **Redondeo del umbral** a 3 decimales en el script de calibración.
+- **`test_wiring.py` aislado del shell**, reutilizando la misma lista de variables que `test_config.py` (DRY).
+- **Los 4 textos que marcó el usuario corregidos** en un commit aparte, sin mencionar a Profeco y sin URLs.
+
+La recalibración con el índice reconstruido muestra que los grupos **siguen separados** (con respuesta: 0.871–0.936; sin respuesta: 0.708–0.824). Solo cambió una puntuación (REPUVE: 0.916 → 0.913) y `RAG_MIN_SCORE = 0.85` queda dentro del hueco. La condición de la instrucción 6 de `03-decision.md` quedó cumplida en la adenda: **el usuario leyó los 27 documentos**.
+
+### 2. PR, CI y verificación local
+
+- **PR #3**, `fase-3-rag` → `main`, `OPEN`, cabeza en `087a32d` (7 commits nuevos sobre `f7cca4b`, sin reescribir el historial).
+- **CI del PR: en verde.** "Lint and tests" pasa en Python 3.11 (43 s y 1 min 4 s) y 3.12 (1 min 1 s y 47 s), en las corridas de `push` y `pull_request`.
+- **Descripción del PR y mensajes de commit:** sin rutas locales ni secretos (busqué `C:/`, `Users`, `nvapi`, `AIza`).
+- **Verificación local** (la corrí yo, sobre `087a32d`):
+  - `HF_HUB_OFFLINE=1 uv run pytest` → **239 passed**
+  - `uv run ruff check .` → **All checks passed!**
+  - `uv run ruff format --check .` → **55 files already formatted**
+  - `uv run lint-imports` → **13 kept, 0 broken**
+  - `PRICE_MODEL=radar RAG_TOP_K=1 uv run pytest tests/test_wiring.py` → **10 passed**
+  - `grep -i profeco data_docs/*.md` → sin coincidencias
+- `05-revision-codigo-antigravity.md` tiene la ronda 2 del revisor **sin commit** en la copia local. Tiene que entrar al PR antes del merge (instrucción 1).
+
+### 3. Observaciones del revisor (ronda 2)
+
+| # | Observación | Decisión | Razón |
+|---|---|---|---|
+| — | Sin bloqueantes, recomendados ni opcionales | **De acuerdo** | Revisé el diff `f7cca4b..087a32d` línea por línea y no encontré nada que corregir. |
+| — | Confirmar la descripción y el CI con `gh` | **Hecha** | Sección 2. |
+| — | Las rondas 2 de `05` y `06` entran al PR antes del merge | **Aceptada** | Instrucción 1. |
+| Desv. | El desarrollador actualizó `docs/DATOS.md` (0.916 → 0.913 y punto medio 0.848), aunque no estaba en la lista | **Aceptada** | Era necesario: sin ese cambio, `DATOS.md` mostraría números que el script ya no produce. No cambia comportamiento. |
+
+### 4. Instrucciones para el desarrollador (`/fase-corrige 3`)
+
+1. Haz un commit `docs: add phase 3 round 2 review and approval` con la ronda 2 de `05-revision-codigo-antigravity.md` y la de este `06-veredicto.md`, y súbelo a `fase-3-rag` (sin `--force`).
+2. Actualiza la línea de pruebas de la descripción del PR #3 (`237 passed (183 -> 237)` → `239 passed (183 -> 239)`) con `gh pr edit 3`. No cambies nada más de la descripción.
+3. Espera a que el CI del último commit esté en verde en 3.11 y 3.12 (`gh pr checks 3`). Si algo falla, **no mergees**: repórtalo.
+4. Mergea el PR #3 con **merge commit** y borra la rama: `gh pr merge 3 --merge --delete-branch`. Nada de *squash*, *rebase* ni `--force`.
+5. Después del merge, actualiza `main` en local (`git switch main` y `git pull`) y corre `HF_HUB_OFFLINE=1 uv run pytest` sobre `main`. Debe salir en verde.
+
+### 5. Fuera de alcance
+
+- Todo lo que está en "Pendientes para la fase 4" de `04-implementacion.md`: preguntas cercanas al umbral y escritas por otra persona en las evals, Nemotron sin llamar a `search_docs`, la oferta de convertir a pesos (con prioridad), citas de más, la `data_note` en inglés y los pendientes de la fase 2.
+- Cambiar `RAG_MIN_SCORE`, `RAG_TOP_K` o el modelo de embeddings.
+- LangGraph, memoria, respaldo entre proveedores y comparación de proveedores (fase 4); MCP (fase 5); otros proveedores (fase 6); API, Streamlit, Docker y el README final (fase 7).
