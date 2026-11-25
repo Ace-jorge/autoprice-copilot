@@ -3,33 +3,10 @@
 from pathlib import Path
 
 import pytest
+from fakes import SETTINGS_ENV_VARS
 from pydantic import ValidationError
 
 from autoprice_copilot.config import Settings
-
-SETTINGS_ENV_VARS = (
-    "PRICE_MODEL",
-    "LISTINGS_DIR",
-    "PRICE_MODEL_PATH",
-    "DEFAULT_PROVIDER",
-    "NVIDIA_API_KEY",
-    "NVIDIA_MODEL_ID",
-    "NVIDIA_BASE_URL",
-    "GOOGLE_API_KEY",
-    "GEMINI_MODEL_ID",
-    "LLM_TEMPERATURE",
-    "SIMILAR_LISTINGS_LIMIT",
-    "SIMILAR_LISTINGS_YEAR_WINDOW",
-    "DOCS_DIR",
-    "CHROMA_DIR",
-    "EMBEDDING_MODEL_ID",
-    "EMBEDDING_MODEL_REVISION",
-    "EMBEDDING_QUERY_PREFIX",
-    "EMBEDDING_DOCUMENT_PREFIX",
-    "RAG_TOP_K",
-    "RAG_MIN_SCORE",
-    "RAG_CHUNK_MAX_CHARS",
-)
 
 
 @pytest.fixture

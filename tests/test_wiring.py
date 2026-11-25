@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fakes import FakeSentenceTransformer
+from fakes import SETTINGS_ENV_VARS, FakeSentenceTransformer
 
 from autoprice_copilot.config import Settings
 from autoprice_copilot.data.storage import ListingsNotAvailableError, save_listings, split_path
@@ -27,6 +27,13 @@ from autoprice_copilot.wiring import (
 )
 
 DOCUMENT = "# Consulta en el REPUVE\n\n## Qué revisar\n\nQue el auto no tenga reporte de robo.\n"
+
+
+@pytest.fixture(autouse=True)
+def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Settings in these tests come only from the arguments, never from the shell."""
+    for name in SETTINGS_ENV_VARS:
+        monkeypatch.delenv(name, raising=False)
 
 
 @pytest.fixture(autouse=True)
