@@ -50,7 +50,7 @@ def _tokens(text: str) -> set[str]:
     return set(_TOKEN.findall(text.lower()))
 ```
 
-Así, "Highlander" encuentra "Highlander SE" (en este dataset el modelo incluye la versión), pero "RS" no encuentra "Versa". Si no hay coincidencias, no es un error: devuelve `total_matches = 0`, y el prompt le pide al LLM que lo diga sin inventar.
+Así, "Highlander" encuentra "Highlander SE" (en este dataset el modelo incluye la versión), pero "RS" no encuentra "Versa". Si la marca o el modelo no tienen ni una letra ni un número (`"---"`, `"?"`), la búsqueda devuelve 0 de inmediato: un conjunto vacío es subconjunto de cualquier otro, así que sin esa regla `"?"` coincidiría con todos los anuncios. Si no hay coincidencias, no es un error: devuelve `total_matches = 0`, y el prompt le pide al LLM que lo diga sin inventar.
 
 ### 2. El esquema que ve el LLM
 
@@ -96,6 +96,8 @@ for rounds in range(MAX_TOOL_ROUNDS + 1):
     response = model.invoke(messages)
     messages.append(response)
     if not response.tool_calls:
+        if response.invalid_tool_calls or not response.text.strip():
+            return _incomplete(records, rounds)               # nada útil que mostrar
         return ToolCallingResult(answer=response.text, ...)   # respuesta final
     if rounds == MAX_TOOL_ROUNDS:
         break
@@ -107,6 +109,7 @@ for rounds in range(MAX_TOOL_ROUNDS + 1):
 - `bind_tools` le "enseña" las tools al LLM.
 - Si la respuesta trae `tool_calls`, se ejecutan y su resultado vuelve como `ToolMessage`, con el mismo `tool_call_id` para que el LLM sepa a qué llamada corresponde cada resultado.
 - **Tope:** como máximo 3 rondas de tools y una llamada final. Un LLM que pide tools sin parar no puede gastar llamadas para siempre.
+- **Respuestas inútiles:** si el LLM manda una llamada con JSON roto (`invalid_tool_calls`) o una respuesta vacía, el ciclo no la presenta como respuesta buena. Devuelve `completed=False` con un mensaje genérico ("No pude completar la respuesta...") y deja el motivo en el log. Reintentar es trabajo de la fase 4.
 - La respuesta sale de `response.text`, no de `.content`. Gemini 3 devuelve el contenido como una lista de bloques, y `.text` junta solo el texto.
 - El `AIMessage` original se guarda tal cual en el historial, porque Gemini 3 trae ahí unas "firmas de pensamiento" que necesita recibir de vuelta en el siguiente turno.
 

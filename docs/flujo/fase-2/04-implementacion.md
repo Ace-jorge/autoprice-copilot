@@ -220,3 +220,49 @@ Si el `.env` del usuario todavía dice `GEMINI_MODEL_ID=gemini-3.8-flash`, hay q
 4. **Gemini inventó un argumento** (`make: "Pegassi"` en la #4). Esta vez no tuvo efecto (0 resultados y respuesta correcta), pero es un "invento" en los argumentos que hoy ninguna prueba automática detecta. Lo propongo como caso para `evals/` en la fase 4.
 5. **Datos repetidos en el dataset:** en la búsqueda del Civic aparecen anuncios idénticos (mismo modelo, 9,696 km y 27,500 USD). Es coherente con la hipótesis de datos sintéticos de `docs/DATOS.md`. No lo toco (fuera de alcance).
 6. **Rango del baseline muy amplio** (17.8k–50.7k USD para el Camry). Es el rango del 80 % de los errores medidos en la fase 1, así que es honesto. Los dos LLM lo repiten tal cual.
+
+---
+
+## Correcciones (ronda 2)
+
+Apliqué solo las instrucciones de `06-veredicto.md` (ronda 1). No repetí la prueba en vivo porque el coordinador indicó que no hacía falta (instrucción 5).
+
+### Qué cambió
+
+| Instrucción | Cambio | Archivo |
+|---|---|---|
+| 1 (R1) | Si la marca o el modelo no tienen ni una letra ni un número (`"---"`, `"?"`), `search_similar_listings` devuelve de inmediato `total_matches=0`, sin mediana ni anuncios. Antes, `set() <= cualquier_conjunto` hacía que coincidieran con todo. | `src/autoprice_copilot/tools/listings.py` |
+| 2 (R3 y C1) | Si la respuesta no trae `tool_calls` pero trae `invalid_tool_calls` (JSON roto), o si su texto está vacío, el ciclo escribe un `logger.warning` con el motivo y devuelve `completed=False` con `INCOMPLETE_ANSWER`. Ese texto ahora es genérico: "No pude completar la respuesta. Intenta de nuevo o reformula la pregunta." Los tres casos de salida incompleta usan un helper, `_incomplete`. No se le devuelve al LLM un error para que reintente: eso queda para la fase 4. | `src/autoprice_copilot/agent/tool_calling.py` |
+| 3 (R2) | `test_answer_text_ignores_non_text_content_blocks` ahora pone un bloque `thinking` antes del bloque de texto. | `tests/test_agent_tool_calling.py` |
+| 4 (O1) | La fixture `fake_sdks` borra `NVIDIA_BASE_URL` del entorno. | `tests/test_providers.py` |
+| — | El fragmento del ciclo y la explicación de la búsqueda se actualizaron para que coincidan con el código nuevo. | `docs/explicaciones/fase-2.md` |
+| 6 | `05-revision-codigo-antigravity.md` y `06-veredicto.md` entran al PR tal cual. | `docs/flujo/fase-2/` |
+| 7 | La descripción del PR agrega `02`, `05` y `06` y un resumen de la ronda 2. | PR #2 |
+
+### Pruebas nuevas
+
+- `test_input_without_letters_or_digits_matches_nothing`, con dos casos: `make="Toyota", model="---"` y `make="?", model="?"`. En los dos, `total_matches == 0`.
+- `test_invalid_tool_call_arguments_end_the_loop_as_incomplete`: `completed is False`, la respuesta es `INCOMPLETE_ANSWER` y el modelo se llamó **1** vez.
+- `test_empty_answer_without_tool_calls_is_incomplete`: con `content=""` y sin tools, `completed is False`.
+- `test_loop_stops_after_max_tool_rounds` sigue pasando (4 llamadas al modelo).
+
+Comprobé que las 4 pruebas nuevas **fallan con el código de la ronda 1** y pasan con el de esta ronda. Para eso revertí temporalmente `src/`, las corrí (`4 failed, 20 passed`) y restauré los cambios.
+
+### Resultado
+
+```text
+> uv run pytest -q
+183 passed in 5.32s
+
+> uv run ruff check .
+All checks passed!
+
+> uv run ruff format --check .
+41 files already formatted
+
+> uv run lint-imports
+Analyzed 45 files, 85 dependencies.
+Contracts: 11 kept, 0 broken.
+```
+
+Pasamos de 179 a 183 pruebas: 2 casos de búsqueda y 2 del ciclo.
