@@ -105,3 +105,55 @@ Los dos se arreglan con pocas líneas. No apruebo el merge mientras sigan ahí.
 - Cualquier cosa de la fase 3 en adelante: RAG, Chroma, `search_docs`, LangGraph, MCP, API.
 
 **Pendientes que se llevan a la fase 4:** D2 (temperatura de Flash-Lite), el *trade-off* de Nemotron con razonamiento (4/6 a 0.6 s frente a 6/6 a hasta 23 s), el argumento inventado "Pegassi" y la limitación C3.
+
+---
+
+## Ronda 2 (2026-11-25)
+
+### 1. Veredicto
+
+**APROBADO**
+
+Las 4 instrucciones de código de la ronda 1 se cumplieron tal como se pidieron, sin tocar nada fuera de alcance. En `src/` solo cambiaron `tools/listings.py` y `agent/tool_calling.py`:
+
+- **Búsqueda (R1):** un `if` con un comentario que explica el **por qué** ("un conjunto vacío es subconjunto de cualquier conjunto").
+- **Ciclo (R3 y C1):** dos salidas tempranas con `logger.warning` y un helper `_incomplete` que junta las tres salidas incompletas en un solo lugar (DRY sin forzarlo). `INCOMPLETE_ANSWER` ahora es genérico y el motivo va al log.
+- **Pruebas (R2 y O1):** la de bloques ahora sí tiene un bloque `thinking`, y las de proveedores ya no dependen del shell.
+
+Destaco que el desarrollador comprobó que **las 4 pruebas nuevas fallan con el código de la ronda 1** (`4 failed, 20 passed`) y pasan con el actual. Así se demuestra que una prueba protege de verdad contra el bug.
+
+La fase 2 puede entrar a `main`.
+
+### 2. PR, CI y verificación local
+
+| Verificación | Resultado |
+|---|---|
+| PR | **#2**, `OPEN`, head `4f3d698` (igual al local y a `origin/fase-2-function-calling`) |
+| CI del PR (`gh pr checks 2`) | **Verde**: "Lint and tests" en Python 3.11 y 3.12 `pass` (2 corridas sobre `4f3d698`) |
+| Descripción del PR | Actualizada: lista `01` a `06` y la explicación, con un resumen de la ronda 2. Sin rutas locales ni secretos (búsqueda de `C:\`, `Users`, `nvapi`, `AIza` y `sk-` sin coincidencias) |
+| `uv run pytest` | **183 passed** (179 → 183) |
+| `uv run ruff check .` | All checks passed! |
+| `uv run ruff format --check .` | 41 files already formatted |
+| `uv run lint-imports` | **11 kept, 0 broken** |
+| Diff de la ronda (`3a3a7a7..4f3d698`) | 4 commits; en `src/` solo los dos archivos pedidos |
+| Pendiente en git | La sección "Ronda 2" de `05-revision-codigo-antigravity.md` y esta ronda de `06-veredicto.md` todavía no están en el PR (instrucción 1) |
+
+### 3. Observaciones del revisor (ronda 2)
+
+| # | Observación | Decisión | Razón |
+|---|---|---|---|
+| — | Sin bloqueantes, recomendados ni opcionales; pide confirmar el CI y la descripción del PR | **Aceptada / hecho** | Confirmé el CI en verde sobre `4f3d698` y que la descripción está completa (sección 2). Además, revisé el diff de la ronda línea por línea y coincido con las 5 confirmaciones del revisor. |
+
+### 4. Instrucciones para el desarrollador (`/fase-corrige 2`)
+
+1. Agrega al PR, en un commit de docs, la sección "Ronda 2" de `docs/flujo/fase-2/05-revision-codigo-antigravity.md` y esta ronda de `06-veredicto.md`, sin editarlas. Por ejemplo: `docs: add phase 2 round 2 review and approval`.
+2. Espera a que el CI de ese commit esté en verde en 3.11 y 3.12.
+3. Mergea el PR #2 con **merge commit** y borra la rama con `gh pr merge 2 --merge --delete-branch`. Nada de *squash*, *rebase* ni `--force`.
+4. Después del merge, `main` local actualizado (`git switch main` y `git pull`) y `uv run pytest` en verde sobre `main`.
+
+### 5. Fuera de alcance
+
+- Lo mismo que en la ronda 1: reintentos cuando el LLM manda llamadas inválidas, respaldo entre proveedores, configurar el razonamiento de Nemotron, detectar argumentos inventados ("Pegassi"), la temperatura fija de Flash-Lite, volver a probar `gemini-3.8-flash`, la limitación C3 del baseline, los anuncios repetidos y el rango amplio.
+- Cualquier cosa de la fase 3 en adelante. La fase 3 (RAG con citas y "no sé") empieza con `/fase-plan 3`.
+
+**Pendientes que se llevan a la fase 4** (sin cambios): D2 (temperatura de Flash-Lite), el *trade-off* de Nemotron con razonamiento (4/6 a 0.6 s frente a 6/6 a hasta 23 s), el argumento inventado "Pegassi" y la limitación C3.

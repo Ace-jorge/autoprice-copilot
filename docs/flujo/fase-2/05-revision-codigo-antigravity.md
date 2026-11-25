@@ -66,3 +66,40 @@ Ninguno.
 ### O3. Confirmar en GitHub la descripción del PR y el estado del CI
 - **Contexto:** Desde este entorno local `gh pr view` no puede acceder a la configuración de GitHub CLI fuera del workspace, por lo que no fue posible inspeccionar directamente el cuerpo del PR ni los checks remotos de GitHub Actions sobre `3a3a7a7`.
 - **Qué propongo:** Que el coordinador confirme con `gh pr view` y `gh pr checks` que la descripción del PR no contiene rutas locales ni secretos y que ambos jobs (Python 3.11 y 3.12) están en verde antes del merge.
+
+
+---
+
+## Ronda 2
+
+> Revisor: Antigravity.
+> Cambios revisados: `3a3a7a7..4f3d698` (`git diff 3a3a7a7..HEAD`, 4 commits, 9 archivos) sobre la rama `fase-2-function-calling`.
+> Documentos consultados: `docs/flujo/fase-2/06-veredicto.md` (ronda 1), `docs/flujo/fase-2/04-implementacion.md` (sección "Correcciones (ronda 2)"), `docs/explicaciones/fase-2.md`, `src/autoprice_copilot/tools/listings.py`, `src/autoprice_copilot/agent/tool_calling.py`, `tests/test_tools_listings.py`, `tests/test_agent_tool_calling.py` y `tests/test_providers.py`.
+
+### Verificación ejecutada localmente
+
+- `uv run ruff check .` → `All checks passed!`
+- `uv run ruff format --check .` → `41 files already formatted`
+- `uv run lint-imports` → `Contracts: 11 kept, 0 broken.` (`Analyzed 45 files, 85 dependencies.`)
+- `uv run pytest -q -W default` → `183 passed in 16.61s` (sin advertencias, sin red ni llaves)
+- Búsqueda de secretos, rutas locales y nombre viejo (`C:\`, `Users\`, `nvapi-`, `AIza`, `sk-`, `nvidia_deepseek`) en `git diff 3a3a7a7..HEAD -- src tests docs/explicaciones/`: sin coincidencias. Ningún archivo protegido modificado.
+
+### Confirmación de las instrucciones de `06-veredicto.md` (ronda 1)
+
+1. **`tools/listings.py` (R1):** `search_similar_listings` devuelve de inmediato `SimilarListingsResult(total_matches=0, median_price=None, currency=None, listings=[])` cuando `make_tokens` o `model_tokens` están vacíos (líneas 24–26). `tests/test_tools_listings.py` añade `test_input_without_letters_or_digits_matches_nothing` con los casos `("Toyota", "---")` y `("?", "?")`. Cumplida.
+2. **`agent/tool_calling.py` (R3 y C1):** `INCOMPLETE_ANSWER` pasa a ser un texto genérico (línea 28); cuando `not response.tool_calls`, si `response.invalid_tool_calls` o `not response.text.strip()` se registra un `logger.warning` con el motivo y se devuelve `_incomplete(records, rounds)` con `completed=False` (líneas 63–71). `tests/test_agent_tool_calling.py` cubre `invalid_tool_calls` (1 llamada al modelo), respuesta vacía sin tools y mantiene la prueba de `MAX_TOOL_ROUNDS` (4 llamadas). Cumplida.
+3. **`test_answer_text_ignores_non_text_content_blocks` (R2):** incluye ahora `{"type": "thinking", "thinking": "internal"}` antes de `{"type": "text", "text": "Hola"}` (línea 159). Cumplida.
+4. **`tests/test_providers.py` (O1):** la fixture `fake_sdks` limpia `NVIDIA_BASE_URL` con `monkeypatch.delenv("NVIDIA_BASE_URL", raising=False)` (línea 32). Cumplida.
+5. **Alcance y documentación (instrucciones 5, 6 y 8):** solo se modificaron `tools/listings.py` y `agent/tool_calling.py` en `src/`; `docs/explicaciones/fase-2.md` se actualizó para mantenerse fiel al código; `05-revision-codigo-antigravity.md` (ronda 1) y `06-veredicto.md` entraron al PR intactos en `4f3d698`; y `04-implementacion.md` agrega la sección "Correcciones (ronda 2)" sin borrar la ronda 1. Cumplida.
+
+### Bloqueantes
+
+Ninguno.
+
+### Recomendados
+
+Ninguno.
+
+### Opcionales
+
+Ninguno. (Solo confirmar en GitHub con `gh pr view` y `gh pr checks` la descripción actualizada del PR #2 y que el CI de `4f3d698` está en verde en Python 3.11 y 3.12 antes del merge.)
