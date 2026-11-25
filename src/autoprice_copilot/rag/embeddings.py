@@ -29,5 +29,7 @@ class SentenceTransformerEmbedder:
 
     def _encode(self, texts: list[str]) -> list[list[float]]:
         # Normalized vectors make cosine similarity a plain dot product in Chroma.
-        vectors = self._model.encode(texts, normalize_embeddings=True, convert_to_numpy=True)
+        vectors = self._model.encode(
+            texts, normalize_embeddings=True, convert_to_numpy=True, show_progress_bar=False
+        )
         return vectors.tolist()  # plain floats: no numpy types leak out of the adapter

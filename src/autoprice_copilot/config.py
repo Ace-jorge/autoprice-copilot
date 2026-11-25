@@ -53,5 +53,5 @@ class Settings(BaseSettings):
     embedding_document_prefix: str = "passage: "
     rag_top_k: int = Field(default=4, ge=1, le=20)
     # Calibrated with scripts/check_retrieval.py (see docs/DATOS.md); higher = stricter.
-    rag_min_score: float = Field(default=0.80, ge=0.0, le=1.0)
+    rag_min_score: float = Field(default=0.85, ge=0.0, le=1.0)
     rag_chunk_max_chars: int = Field(default=1000, ge=200, le=4000)

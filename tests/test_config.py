@@ -62,7 +62,7 @@ def test_settings_have_defaults_when_environment_is_empty(clean_env: pytest.Monk
     assert settings.embedding_query_prefix == "query: "
     assert settings.embedding_document_prefix == "passage: "
     assert settings.rag_top_k == 4
-    assert 0.0 <= settings.rag_min_score <= 1.0
+    assert settings.rag_min_score == 0.85
     assert settings.rag_chunk_max_chars == 1000
 
 
