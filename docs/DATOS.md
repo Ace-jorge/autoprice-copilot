@@ -203,11 +203,11 @@ El código está en `src/autoprice_copilot/pricing/baseline.py`.
 
 ### Calibración del umbral
 
-`uv run python scripts/check_retrieval.py` (2026-11-24): mejor puntuación de 12 preguntas que los documentos **sí** cubren y 8 que **no** cubren (fichas de modelos y temas ajenos).
+`uv run python scripts/check_retrieval.py` (2026-11-25, después de corregir 4 frases de los documentos en la ronda 2): mejor puntuación de 12 preguntas que los documentos **sí** cubren y 8 que **no** cubren (fichas de modelos y temas ajenos).
 
 | # | Pregunta | Grupo | Mejor puntuación | Mejor fragmento | Pasa |
 |---|---|---|---|---|---|
-| 1 | ¿Qué debo revisar en el REPUVE antes de comprar un auto usado? | con respuesta | 0.916 | repuve-consulta:0 | sí |
+| 1 | ¿Qué debo revisar en el REPUVE antes de comprar un auto usado? | con respuesta | 0.913 | repuve-consulta:0 | sí |
 | 2 | ¿Qué documentos debe tener un auto seminuevo? | con respuesta | 0.936 | documentos-seminuevo:5 | sí |
 | 3 | ¿Qué es un endoso en la factura de un auto? | con respuesta | 0.928 | factura-y-refacturacion:2 | sí |
 | 4 | ¿Cómo sé si un auto estuvo inundado? | con respuesta | 0.888 | senales-choque-inundacion:2 | sí |
@@ -229,6 +229,6 @@ El código está en `src/autoprice_copilot/pricing/baseline.py`.
 | 20 | ¿Cómo instalo Python en Windows? | sin respuesta | 0.784 | escaner-obd2:2 | no |
 
 - **Con respuesta:** de 0.871 a 0.936. **Sin respuesta:** de 0.708 a 0.824. Los grupos no se enciman.
-- Se eligió el **punto medio del hueco** (0.85): deja el mismo margen hacia los dos lados en vez de pegarse a la pregunta con respuesta más baja (0.871), que dejaría sin margen a una pregunta parecida.
+- El punto medio exacto del hueco es 0.848 (el script lo redondea a 3 decimales desde la ronda 2). Se dejó **0.85**, que también queda dentro del hueco: deja el mismo margen hacia los dos lados en vez de pegarse a la pregunta con respuesta más baja (0.871), que dejaría sin margen a una pregunta parecida.
 - **Margen estrecho:** 0.026 sobre la pregunta sin respuesta más alta ("receta de enchiladas", 0.824) y 0.021 bajo la pregunta con respuesta más baja (desgaste de llantas, 0.871). Con 20 preguntas la calibración es indicativa, no estadística; la evaluación de la fase 4 la pone a prueba con más casos.
 - Las preguntas de fichas técnicas ("¿cuántos km por litro rinde un Versa 2020?", 0.821) quedan cerca del umbral porque los documentos sí hablan de consumo y mantenimiento en general. Son el caso más difícil para el "no sé".

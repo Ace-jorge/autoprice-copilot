@@ -721,3 +721,113 @@ Contracts: 13 kept, 0 broken.
 2. **Nemotron se saltó `search_docs` en 1 de 5 preguntas de documentos** y agregó información propia en otra. No ajusté el prompt para corregirlo: hacerlo con una sola corrida sería ajustar a la prueba, y medir eso es el trabajo de las evals de la fase 4.
 3. **Margen estrecho del umbral** (sección 7). Propongo que las evals de la fase 4 incluyan preguntas de fichas técnicas cercanas al umbral.
 4. **Citas de más** con `RAG_TOP_K=4` (sección 8, punto 5). No lo cambié: el plan lo aceptó para esta fase.
+
+---
+
+## Correcciones (ronda 2)
+
+Aplica las instrucciones 1 a 14 de `06-veredicto.md` (ronda 1 y su adenda). Commits nuevos en la misma rama, sin reescribir el historial.
+
+| Instrucción | Cambio | Commit |
+|---|---|---|
+| 1 | `test_scores_are_cosine_similarity_not_another_distance`: vectores unitarios `[1, 0]`, `[0, 1]` y `[-1, 0]` contra la consulta `[1, 0]` → puntuaciones 1.0, 0.0 y −1.0 | `4756440` |
+| 2 | `# ` sin texto → `DocumentFormatError` con el nombre del archivo; prueba con `"#   \n\nTexto."` | `9673ca5` |
+| 3 | `check_retrieval.py` redondea el punto medio a 3 decimales y lo imprime con 3 | `8201b67` |
+| 4 | `SETTINGS_ENV_VARS` vive en `tests/fakes.py`; `test_config.py` la importa y `test_wiring.py` tiene una fixture `autouse` que borra esas variables | `ce935a1` |
+| 8–11 | `contrato-compraventa.md` (sin Profeco; la hora de entrega pasa a ser un acuerdo), `repuve-consulta.md` ("suele ser gratuita; confírmalo…") y `guia-sedan-compacto.md` ("muy comunes en México") | `92e2a76` |
+| 12 | Índice reconstruido y calibración repetida (abajo) | — |
+| 13 | La guardia del corpus sigue igual y pasa; no se agregó ninguna prueba sobre "Profeco" | — |
+
+**Un cambio fuera de la lista, para que los documentos no digan algo falso:** en `docs/DATOS.md` actualicé la fila 1 de la tabla de calibración (0.916 → 0.913) y la frase del punto medio (0.848, se deja 0.85). Sin esto, `DATOS.md` mostraría números que ya no salen del script.
+
+### 1. La prueba de coseno falla si se quita la métrica
+
+Quité temporalmente `configuration=COSINE_CONFIGURATION,` de `build_index` (Chroma vuelve a su métrica por defecto, L2), corrí la prueba y restauré el archivo desde una copia (sin commit; `git status` quedó limpio):
+
+```
+> uv run pytest -q tests/test_rag_chroma_store.py::test_scores_are_cosine_similarity_not_another_distance
+E       assert -1.0 == 0.0 ± 1.0e-06
+E         comparison failed
+E         Obtained: -1.0
+E         Expected: 0.0 ± 1.0e-06
+1 failed in 2.59s
+```
+
+Con L2, la distancia al cuadrado entre dos vectores unitarios ortogonales es 2, así que `1 − 2 = −1`: el vector ortogonal sale con −1.0 en vez de 0.0. Con la métrica coseno restaurada, la prueba pasa.
+
+### 3 y 12. Calibración después de reconstruir el índice
+
+```
+> uv run python scripts/build_index.py
+INFO build_index: Read 27 documents from data_docs: 143 chunks
+INFO build_index: Embedding model intfloat/multilingual-e5-small@614241f6 loaded in 5.2s
+INFO autoprice_copilot.rag.chroma_store: Indexed 143 chunks in data\chroma
+INFO build_index: Index written to data\chroma in 6.4s
+> uv run python scripts/check_retrieval.py
+```
+
+| # | Pregunta | Grupo | Mejor puntuación | Mejor fragmento | Pasa |
+|---|---|---|---|---|---|
+| 1 | ¿Qué debo revisar en el REPUVE antes de comprar un auto usado? | con respuesta | 0.913 | repuve-consulta:0 | sí |
+| 2 | ¿Qué documentos debe tener un auto seminuevo? | con respuesta | 0.936 | documentos-seminuevo:5 | sí |
+| 3 | ¿Qué es un endoso en la factura de un auto? | con respuesta | 0.928 | factura-y-refacturacion:2 | sí |
+| 4 | ¿Cómo sé si un auto estuvo inundado? | con respuesta | 0.888 | senales-choque-inundacion:2 | sí |
+| 5 | ¿Cómo detecto si le bajaron el kilometraje a un auto? | con respuesta | 0.906 | kilometraje-alterado:0 | sí |
+| 6 | ¿Qué diferencia hay entre una transmisión CVT y una automática? | con respuesta | 0.898 | tipos-de-transmision:0 | sí |
+| 7 | ¿Qué significa que las llantas se gasten de un solo lado? | con respuesta | 0.871 | llantas:0 | sí |
+| 8 | ¿Para qué sirve un escáner OBD-II al comprar un auto? | con respuesta | 0.922 | escaner-obd2:0 | sí |
+| 9 | ¿Cómo pago de forma segura al comprarle un auto a un particular? | con respuesta | 0.893 | pagos-seguros-y-fraudes:2 | sí |
+| 10 | ¿Qué debe incluir un contrato de compraventa de un auto? | con respuesta | 0.915 | contrato-compraventa:1 | sí |
+| 11 | ¿Qué es la tracción integral? | con respuesta | 0.885 | tipos-de-traccion:0 | sí |
+| 12 | ¿Qué reviso en una pickup usada que se usó para trabajo? | con respuesta | 0.913 | guia-pickup:0 | sí |
+| 13 | ¿Cuántos caballos de fuerza tiene un Lamborghini Countach 1985? | sin respuesta | 0.783 | tipos-de-transmision:0 | no |
+| 14 | ¿Cuántos kilómetros por litro rinde un Nissan Versa 2020? | sin respuesta | 0.821 | mantenimiento-preventivo:1 | no |
+| 15 | ¿De cuántos litros es el tanque de una Toyota Hilux? | sin respuesta | 0.811 | mantenimiento-preventivo:1 | no |
+| 16 | ¿Qué motor trae el Ford Mustang 1967? | sin respuesta | 0.799 | tipos-de-transmision:4 | no |
+| 17 | ¿Cuál es la capital de Francia? | sin respuesta | 0.747 | pagos-seguros-y-fraudes:1 | no |
+| 18 | ¿Quién ganó el mundial de futbol de 2010? | sin respuesta | 0.708 | documentos-seminuevo:1 | no |
+| 19 | Dame una receta de enchiladas verdes. | sin respuesta | 0.824 | prueba-de-manejo:5 | no |
+| 20 | ¿Cómo instalo Python en Windows? | sin respuesta | 0.784 | escaner-obd2:2 | no |
+
+```
+Current RAG_MIN_SCORE: 0.850
+Covered: min 0.871, max 0.936
+Not covered: min 0.708, max 0.824
+Groups separated. Suggested threshold (middle of the gap): 0.848
+With it: 0 of 12 covered questions would get 'no sé'.
+```
+
+- Los grupos **siguen separados**: con respuesta, de 0.871 a 0.936; sin respuesta, de 0.708 a 0.824.
+- Solo cambió una puntuación: la pregunta del REPUVE bajó de 0.916 a 0.913, por la nueva redacción de `repuve-consulta:0`.
+- Con 3 decimales el script sugiere **0.848**. **`RAG_MIN_SCORE` se queda en 0.85**, como pide la instrucción 3, porque 0.85 también queda dentro del hueco (0.824 < 0.85 < 0.871).
+
+### 4. `test_wiring.py` ya no depende del shell
+
+```
+> PRICE_MODEL=radar RAG_TOP_K=1 uv run pytest tests/test_wiring.py
+tests\test_wiring.py ..........                                          [100%]
+============================= 10 passed in 13.50s =============================
+```
+
+### Verificación
+
+```
+> $env:HF_HUB_OFFLINE = "1"; uv run pytest -q
+239 passed in 31.37s
+> uv run ruff check .
+All checks passed!
+> uv run ruff format --check .
+55 files already formatted
+> uv run lint-imports
+Contracts: 13 kept, 0 broken.
+```
+
+Pruebas: 237 → **239** (`test_scores_are_cosine_similarity_not_another_distance` y `test_empty_title_is_rejected_naming_the_file`).
+
+### Pendientes para la fase 4
+
+1. Incluir en las evals preguntas **cercanas al umbral** (fichas técnicas como "km por litro de un Versa", 0.821).
+2. **Sobreajuste de la calibración:** las 20 preguntas de `check_retrieval.py` las escribió el mismo autor que los documentos. Las evals deben usar preguntas escritas aparte.
+3. **Nemotron no llamó a `search_docs`** en la pregunta de CVT y agregó información propia en la pregunta 11.
+4. **Con prioridad:** Nemotron ofreció "buscar la conversión" a pesos (pregunta 3), lo que contradice la restricción de no convertir monedas.
+5. Siguen los anteriores: citas de más con `RAG_TOP_K=4`, la `data_note` en inglés de Gemini, la temperatura fija de Flash-Lite, el razonamiento de Nemotron, "Pegassi" y la limitación C3 del baseline.
