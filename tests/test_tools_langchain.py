@@ -4,13 +4,18 @@ import json
 from typing import Any
 
 import pytest
-from fakes import FakePriceModel
+from fakes import FakePriceModel, FakeRetriever, retrieved_chunk
 from langchain_core.tools import BaseTool
 from langchain_core.utils.function_calling import convert_to_openai_tool
 
 from autoprice_copilot.schema import CarListing
 from autoprice_copilot.tools.langchain_tools import build_langchain_tools
-from autoprice_copilot.tools.models import PriceEstimateResult, SimilarListingsResult, ToolError
+from autoprice_copilot.tools.models import (
+    PriceEstimateResult,
+    SearchDocsResult,
+    SimilarListingsResult,
+    ToolError,
+)
 
 CAMRY_ARGUMENTS: dict[str, Any] = {
     "make": "Toyota",
@@ -28,12 +33,14 @@ def tools(sample_listings: list[CarListing]) -> dict[str, BaseTool]:
         listings=sample_listings,
         similar_listings_limit=3,
         similar_listings_year_window=2,
+        retriever=FakeRetriever([retrieved_chunk(0.9)]),
+        docs_min_score=0.8,
     )
     return {tool.name: tool for tool in built}
 
 
 def test_tools_have_the_expected_names_and_descriptions(tools: dict[str, BaseTool]) -> None:
-    assert set(tools) == {"estimate_price", "search_similar_listings"}
+    assert set(tools) == {"estimate_price", "search_similar_listings", "search_docs"}
     assert all(tool.description for tool in tools.values())
 
 
@@ -49,6 +56,21 @@ def test_search_similar_listings_schema_for_the_llm(tools: dict[str, BaseTool]) 
     function = convert_to_openai_tool(tools["search_similar_listings"])["function"]
 
     assert set(function["parameters"]["required"]) == {"make", "model", "year"}
+
+
+def test_search_docs_schema_for_the_llm(tools: dict[str, BaseTool]) -> None:
+    parameters = convert_to_openai_tool(tools["search_docs"])["function"]["parameters"]
+
+    assert parameters["required"] == ["query"]
+    assert parameters["properties"]["query"]["type"] == "string"
+
+
+def test_search_docs_tool_returns_result_json(tools: dict[str, BaseTool]) -> None:
+    output = tools["search_docs"].invoke({"query": "¿Qué reviso en el REPUVE?"})
+
+    result = SearchDocsResult.model_validate_json(output)
+    assert result.found is True
+    assert result.sources == [retrieved_chunk(0.9)]
 
 
 def test_estimate_price_tool_returns_result_json(tools: dict[str, BaseTool]) -> None:
@@ -94,6 +116,7 @@ def test_search_similar_listings_tool_returns_result_json(
             "make",
             id="search-empty-make",
         ),
+        pytest.param("search_docs", {"query": "  "}, "query", id="docs-empty-query"),
     ],
 )
 def test_invalid_arguments_return_structured_error_json(

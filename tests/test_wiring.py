@@ -1,10 +1,11 @@
-"""Tests for picking the price model from settings."""
+"""Tests for the composition root: concrete implementations picked from settings."""
 
 import json
 from pathlib import Path
 from typing import Any
 
 import pytest
+from fakes import FakeSentenceTransformer
 
 from autoprice_copilot.config import Settings
 from autoprice_copilot.data.storage import ListingsNotAvailableError, save_listings, split_path
@@ -12,8 +13,39 @@ from autoprice_copilot.pricing.base import PriceModelNotAvailableError
 from autoprice_copilot.pricing.baseline import BaselinePriceModel
 from autoprice_copilot.pricing.radar import AutoPriceRadarModel
 from autoprice_copilot.providers import gemini, nvidia_nim
+from autoprice_copilot.rag import embeddings
+from autoprice_copilot.rag.base import Retriever, RetrieverNotAvailableError
+from autoprice_copilot.rag.chroma_store import build_index
+from autoprice_copilot.rag.documents import split_document
 from autoprice_copilot.schema import CarListing
-from autoprice_copilot.wiring import build_chat_model, build_price_model, build_tools
+from autoprice_copilot.wiring import (
+    build_chat_model,
+    build_embedder,
+    build_price_model,
+    build_retriever,
+    build_tools,
+)
+
+DOCUMENT = "# Consulta en el REPUVE\n\n## Qué revisar\n\nQue el auto no tenga reporte de robo.\n"
+
+
+@pytest.fixture(autouse=True)
+def fake_sentence_transformer(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test in this module may download the real embedding model."""
+    monkeypatch.setattr(embeddings, "SentenceTransformer", FakeSentenceTransformer)
+
+
+def _index_settings(tmp_path: Path, **overrides: Any) -> Settings:
+    settings = Settings(chroma_dir=tmp_path / "chroma", **overrides)
+    chunks = split_document("repuve-consulta.md", DOCUMENT, settings.rag_chunk_max_chars)
+    build_index(
+        chunks,
+        build_embedder(settings),
+        settings.chroma_dir,
+        settings.embedding_model_id,
+        settings.embedding_model_revision,
+    )
+    return settings
 
 
 def test_radar_setting_builds_the_radar_stub() -> None:
@@ -52,7 +84,9 @@ def test_build_tools_wires_the_price_model_and_the_listings(
     model_path = tmp_path / "baseline.joblib"
     trained_baseline.save(model_path)
     save_listings(sample_listings, split_path(tmp_path / "listings", "train"))
-    settings = Settings(price_model_path=model_path, listings_dir=tmp_path / "listings")
+    settings = _index_settings(
+        tmp_path, price_model_path=model_path, listings_dir=tmp_path / "listings", rag_min_score=0
+    )
     first = sample_listings[0]
 
     tools = {tool.name: tool for tool in build_tools(settings)}
@@ -67,8 +101,38 @@ def test_build_tools_wires_the_price_model_and_the_listings(
         )
     )
 
+    docs = json.loads(tools["search_docs"].invoke({"query": "reporte de robo"}))
+
+    assert set(tools) == {"estimate_price", "search_similar_listings", "search_docs"}
     assert estimate["currency"] == "USD"
     assert similar["total_matches"] >= 1
+    assert docs["found"] is True
+    assert docs["sources"][0]["document_id"] == "repuve-consulta"
+
+
+def test_build_retriever_searches_the_configured_index(tmp_path: Path) -> None:
+    settings = _index_settings(tmp_path)
+
+    retriever = build_retriever(settings)
+
+    assert isinstance(retriever, Retriever)
+    assert retriever.search("reporte de robo")[0].section == "Qué revisar"
+
+
+def test_build_tools_without_document_index_fails_with_instructions(
+    tmp_path: Path, trained_baseline: BaselinePriceModel, sample_listings: list[CarListing]
+) -> None:
+    model_path = tmp_path / "baseline.joblib"
+    trained_baseline.save(model_path)
+    save_listings(sample_listings, split_path(tmp_path / "listings", "train"))
+    settings = Settings(
+        price_model_path=model_path,
+        listings_dir=tmp_path / "listings",
+        chroma_dir=tmp_path / "missing-chroma",
+    )
+
+    with pytest.raises(RetrieverNotAvailableError, match="build_index.py"):
+        build_tools(settings)
 
 
 def test_build_tools_without_listings_fails_with_instructions(

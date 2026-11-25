@@ -4,7 +4,7 @@ import json
 from typing import Any
 
 import pytest
-from fakes import FakePriceModel, FakeToolCallingModel, tool_call_message
+from fakes import FakePriceModel, FakeRetriever, FakeToolCallingModel, tool_call_message
 from langchain_core.messages import AIMessage, SystemMessage, ToolMessage
 from langchain_core.tools import BaseTool
 
@@ -29,7 +29,14 @@ CAMRY: dict[str, Any] = {
 
 @pytest.fixture
 def tools(sample_listings: list[CarListing]) -> list[BaseTool]:
-    return build_langchain_tools(FakePriceModel(), sample_listings, 3, 2)
+    return build_langchain_tools(
+        price_model=FakePriceModel(),
+        listings=sample_listings,
+        similar_listings_limit=3,
+        similar_listings_year_window=2,
+        retriever=FakeRetriever([]),
+        docs_min_score=0.8,
+    )
 
 
 def tool_messages(model: FakeToolCallingModel, call_number: int) -> list[ToolMessage]:

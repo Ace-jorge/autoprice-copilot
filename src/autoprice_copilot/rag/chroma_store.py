@@ -150,4 +150,3 @@ def _check_model(metadata: Mapping[str, Any], model_id: str, revision: str) -> N
 
 def _not_available(reason: str) -> RetrieverNotAvailableError:
     return RetrieverNotAvailableError(f"{reason} Rebuild it with: {BUILD_INDEX_COMMAND}")
-

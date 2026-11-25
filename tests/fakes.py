@@ -10,6 +10,7 @@ import re
 from collections.abc import Sequence
 from typing import Any
 
+import numpy as np
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
@@ -114,6 +115,16 @@ class FailingEmbedder:
 
     def embed_query(self, text: str) -> list[float]:
         raise RuntimeError("embedding model failed")
+
+
+class FakeSentenceTransformer:
+    """Stands in for ``sentence_transformers.SentenceTransformer``: bag-of-words, no download."""
+
+    def __init__(self, model_name_or_path: str, **kwargs: Any) -> None:
+        self.model_name_or_path = model_name_or_path
+
+    def encode(self, texts: list[str], **kwargs: Any) -> np.ndarray:
+        return np.array([_bag_of_words(text) for text in texts], dtype=np.float32)
 
 
 def _bag_of_words(text: str) -> list[float]:

@@ -1,7 +1,8 @@
 """LangChain wrappers of the tools, for function calling.
 
 The wrappers only parse arguments and serialize results to JSON; the logic lives in
-``tools.pricing`` and ``tools.listings``. Dependencies are injected, never created here.
+``tools.pricing``, ``tools.listings`` and ``tools.docs``. Dependencies are injected, never
+created here.
 """
 
 from collections.abc import Callable, Sequence
@@ -11,9 +12,19 @@ from langchain_core.tools import BaseTool, StructuredTool
 from pydantic import BaseModel, ValidationError
 
 from autoprice_copilot.pricing.base import PriceModel
+from autoprice_copilot.rag.base import Retriever
 from autoprice_copilot.schema import CarListing
+from autoprice_copilot.tools.docs import search_docs
 from autoprice_copilot.tools.listings import search_similar_listings
-from autoprice_copilot.tools.models import EstimatePriceInput, SimilarListingsInput, ToolError
+from autoprice_copilot.tools.models import (
+    ESTIMATE_PRICE_TOOL_NAME,
+    SEARCH_DOCS_TOOL_NAME,
+    SEARCH_SIMILAR_LISTINGS_TOOL_NAME,
+    EstimatePriceInput,
+    SearchDocsInput,
+    SimilarListingsInput,
+    ToolError,
+)
 from autoprice_copilot.tools.pricing import estimate_price
 
 ESTIMATE_PRICE_DESCRIPTION = (
@@ -26,6 +37,12 @@ SEARCH_SIMILAR_LISTINGS_DESCRIPTION = (
     "years. Returns the closest listings with their asking prices, the total number of "
     "matches and their median price. Use it to compare a car against the market."
 )
+SEARCH_DOCS_DESCRIPTION = (
+    "Search the assistant's documents about used cars: buying paperwork in Mexico "
+    "(REPUVE, invoices, ownership transfer, emissions checks), inspection, maintenance "
+    "and technical concepts. Returns relevant fragments with their source, or found=false "
+    "when the documents do not cover the question. Use it for technical or buying questions."
+)
 
 
 def build_langchain_tools(
@@ -33,8 +50,10 @@ def build_langchain_tools(
     listings: Sequence[CarListing],
     similar_listings_limit: int,
     similar_listings_year_window: int,
+    retriever: Retriever,
+    docs_min_score: float,
 ) -> list[BaseTool]:
-    """Build ``estimate_price`` and ``search_similar_listings`` over the given dependencies."""
+    """Build ``estimate_price``, ``search_similar_listings`` and ``search_docs``."""
 
     def run_estimate_price(**arguments: Any) -> str:
         return estimate_price(price_model, EstimatePriceInput(**arguments)).model_dump_json()
@@ -48,15 +67,25 @@ def build_langchain_tools(
         )
         return result.model_dump_json()
 
+    def run_search_docs(**arguments: Any) -> str:
+        result = search_docs(retriever, SearchDocsInput(**arguments), min_score=docs_min_score)
+        return result.model_dump_json()
+
     return [
         _structured_tool(
-            run_estimate_price, "estimate_price", ESTIMATE_PRICE_DESCRIPTION, EstimatePriceInput
+            run_estimate_price,
+            ESTIMATE_PRICE_TOOL_NAME,
+            ESTIMATE_PRICE_DESCRIPTION,
+            EstimatePriceInput,
         ),
         _structured_tool(
             run_search_similar_listings,
-            "search_similar_listings",
+            SEARCH_SIMILAR_LISTINGS_TOOL_NAME,
             SEARCH_SIMILAR_LISTINGS_DESCRIPTION,
             SimilarListingsInput,
+        ),
+        _structured_tool(
+            run_search_docs, SEARCH_DOCS_TOOL_NAME, SEARCH_DOCS_DESCRIPTION, SearchDocsInput
         ),
     ]
 
