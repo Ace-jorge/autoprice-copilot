@@ -14,7 +14,7 @@ Cuando compras un auto a otra persona, un contrato de compraventa por escrito pr
 
 ## La hora de entrega importa
 
-Anotar la fecha y la hora exactas de entrega sirve para saber quién responde por una multa o un accidente ocurridos alrededor de la venta. Antes de esa hora responde el vendedor; después, el comprador.
+Anotar la fecha y la hora exactas de entrega sirve para saber quién responde por una multa o un accidente ocurridos alrededor de la venta. Conviene acordar por escrito que, antes de esa hora, cualquier multa o accidente es responsabilidad del vendedor y, después, del comprador.
 
 ## Estado del auto
 
@@ -22,7 +22,7 @@ Conviene describir en el contrato el estado del auto, por ejemplo golpes visible
 
 ## Modelos de contrato
 
-La Procuraduría Federal del Consumidor (Profeco) ofrece orientación sobre compraventa de autos usados. Puedes usar un modelo de contrato como base y adaptarlo a tu caso. Si el monto es alto o la situación es complicada, consulta a un abogado o a un notario.
+Existen modelos de contrato que puedes adaptar a tu caso. Si el monto es alto o la situación es complicada, consulta a un abogado o a un notario.
 
 ---
 

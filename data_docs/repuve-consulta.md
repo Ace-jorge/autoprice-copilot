@@ -1,6 +1,6 @@
 # Consulta en el REPUVE
 
-El REPUVE es el Registro Público Vehicular. Es una base de datos pública del gobierno de México donde se puede consultar si un vehículo tiene reporte de robo y si sus datos de registro son consistentes. Consultarlo es gratis y es uno de los primeros pasos antes de comprar un auto usado.
+El REPUVE es el Registro Público Vehicular. Es una base de datos pública del gobierno de México donde se puede consultar si un vehículo tiene reporte de robo y si sus datos de registro son consistentes. La consulta pública suele ser gratuita; confírmalo en el sitio oficial del REPUVE. Es uno de los primeros pasos antes de comprar un auto usado.
 
 ## Qué necesitas para consultar
 

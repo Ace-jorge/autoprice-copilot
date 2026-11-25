@@ -1,6 +1,6 @@
 # Qué revisar en un sedán compacto usado
 
-Los sedanes compactos son de los autos más vendidos en México por su consumo, su precio y lo fácil que es conseguir refacciones. Muchos se usan para trabajo, como taxis o en plataformas de transporte, así que conviene revisarlos con atención.
+Los sedanes compactos son muy comunes en México por su consumo, su precio y lo fácil que es conseguir refacciones. Muchos se usan para trabajo, como taxis o en plataformas de transporte, así que conviene revisarlos con atención.
 
 ## Uso intensivo
 
