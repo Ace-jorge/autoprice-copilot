@@ -27,6 +27,7 @@ from autoprice_copilot.tools.langchain_tools import build_langchain_tools
 from autoprice_copilot.tools.models import ESTIMATE_PRICE_TOOL_NAME as ESTIMATE
 from autoprice_copilot.tools.models import SEARCH_DOCS_TOOL_NAME
 from autoprice_copilot.tools.models import SEARCH_SIMILAR_LISTINGS_TOOL_NAME as SEARCH
+from autoprice_copilot.tools.toolbox import Toolbox
 
 DOCS = SEARCH_DOCS_TOOL_NAME
 QUESTION = "¿Cuánto vale un Toyota Camry 2018 automático con 80,000 km?"
@@ -42,12 +43,14 @@ CAMRY: dict[str, Any] = {
 
 def make_tools(listings: list[CarListing], retriever: Any) -> list[BaseTool]:
     return build_langchain_tools(
-        price_model=FakePriceModel(),
-        listings=listings,
-        similar_listings_limit=3,
-        similar_listings_year_window=2,
-        retriever=retriever,
-        docs_min_score=0.8,
+        Toolbox(
+            price_model=FakePriceModel(),
+            listings=listings,
+            similar_listings_limit=3,
+            similar_listings_year_window=2,
+            retriever=retriever,
+            docs_min_score=0.8,
+        )
     )
 
 

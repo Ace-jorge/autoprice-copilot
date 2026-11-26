@@ -26,6 +26,7 @@ from autoprice_copilot.wiring import (
     build_embedder,
     build_price_model,
     build_retriever,
+    build_toolbox,
     build_tools,
 )
 
@@ -118,6 +119,30 @@ def test_build_tools_wires_the_price_model_and_the_listings(
     assert similar["total_matches"] >= 1
     assert docs["found"] is True
     assert docs["sources"][0]["document_id"] == "repuve-consulta"
+
+
+def test_build_toolbox_passes_the_configured_limits_and_threshold(
+    tmp_path: Path, trained_baseline: BaselinePriceModel, sample_listings: list[CarListing]
+) -> None:
+    model_path = tmp_path / "baseline.joblib"
+    trained_baseline.save(model_path)
+    save_listings(sample_listings, split_path(tmp_path / "listings", "train"))
+    settings = _index_settings(
+        tmp_path,
+        price_model_path=model_path,
+        listings_dir=tmp_path / "listings",
+        similar_listings_limit=7,
+        similar_listings_year_window=1,
+        rag_min_score=0.3,
+    )
+
+    toolbox = build_toolbox(settings)
+
+    assert isinstance(toolbox.price_model, BaselinePriceModel)
+    assert len(toolbox.listings) == len(sample_listings)
+    assert isinstance(toolbox.retriever, Retriever)
+    assert (toolbox.similar_listings_limit, toolbox.similar_listings_year_window) == (7, 1)
+    assert toolbox.docs_min_score == 0.3
 
 
 def test_build_retriever_searches_the_configured_index(tmp_path: Path) -> None:

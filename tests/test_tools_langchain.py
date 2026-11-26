@@ -16,6 +16,7 @@ from autoprice_copilot.tools.models import (
     SimilarListingsResult,
     ToolError,
 )
+from autoprice_copilot.tools.toolbox import Toolbox
 
 CAMRY_ARGUMENTS: dict[str, Any] = {
     "make": "Toyota",
@@ -29,12 +30,14 @@ CAMRY_ARGUMENTS: dict[str, Any] = {
 @pytest.fixture
 def tools(sample_listings: list[CarListing]) -> dict[str, BaseTool]:
     built = build_langchain_tools(
-        price_model=FakePriceModel(),
-        listings=sample_listings,
-        similar_listings_limit=3,
-        similar_listings_year_window=2,
-        retriever=FakeRetriever([retrieved_chunk(0.9)]),
-        docs_min_score=0.8,
+        Toolbox(
+            price_model=FakePriceModel(),
+            listings=sample_listings,
+            similar_listings_limit=3,
+            similar_listings_year_window=2,
+            retriever=FakeRetriever([retrieved_chunk(0.9)]),
+            docs_min_score=0.8,
+        )
     )
     return {tool.name: tool for tool in built}
 
