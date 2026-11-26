@@ -392,7 +392,8 @@ source_modules = [
     "autoprice_copilot.wiring",
     "autoprice_copilot.evals",
 ]
-forbidden_modules = ["mcp"]
+# mcp-types is a separate top-level package (mcp.types re-exports it).
+forbidden_modules = ["mcp", "mcp_types"]
 
 [[tool.importlinter.contracts]]
 name = "nothing else in the package imports mcp_server"
