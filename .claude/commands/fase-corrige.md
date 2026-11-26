@@ -1,21 +1,21 @@
 ---
-description: Desarrollador — aplica el veredicto del coordinador (corrige el PR o lo mergea)
-argument-hint: [numero-de-fase]
+description: Developer — applies the coordinator's verdict (fixes the PR or merges it)
+argument-hint: [phase-number]
 ---
 
-Lee `docs/flujo/fase-$0/06-veredicto.md` (la ronda más reciente).
+Read `docs/flujo/fase-$0/06-veredicto.md` (the most recent round). Older files are in Spanish: APROBADO = APPROVED, CAMBIOS REQUERIDOS = CHANGES REQUESTED.
 
-- **Si dice CAMBIOS REQUERIDOS:**
-  1. Aplica solo los cambios listados, en la misma rama del PR.
-  2. Corre `uv run pytest`, `uv run ruff check .` y `uv run lint-imports` (si ya existen los contratos).
-  3. Agrega al final de `04-implementacion.md` una sección "Correcciones (ronda X)".
-  4. Haz commit (incluye `05` y `06` de la ronda sin modificarlos) y `git push`. El PR se actualiza solo.
-  5. Espera el CI (`gh pr checks --watch`). Si falla, corrígelo.
-  6. Detente y di: "Correcciones listas en el PR. Siguiente: `/revisa-codigo` en Antigravity".
-- **Si dice APROBADO:**
-  0. Si el veredicto trae "Instrucciones para el desarrollador" (o un anexo con instrucciones), aplícalas **antes del merge** y en el orden indicado: algunas son tareas pendientes, como abrir issues o actualizar el PR. Si alguna no se puede cumplir, **detente** y avísale al usuario; no mergees.
-  1. Si `05` o `06` de la última ronda no están en la rama, haz commit de ellos sin modificarlos y `git push`.
-  2. Confirma que el CI del PR está en verde (`gh pr checks`). Si no lo está, **detente** y avísale al usuario: no se mergea un PR en rojo.
-  3. Mergea con `gh pr merge --merge --delete-branch` (merge commit, para conservar los commits pequeños de la fase).
-  4. Actualiza tu copia local: `git checkout main` y `git pull`.
-  5. Detente y di: "Fase $0 cerrada (PR #<número> mergeado). Siguiente: `/fase-plan` con el número de la fase siguiente".
+- **If it says CHANGES REQUESTED:**
+  1. Apply only the listed changes, on the PR's same branch.
+  2. Run `uv run pytest`, `uv run ruff check .` and `uv run lint-imports` (if the contracts already exist).
+  3. Add at the end of `04-implementacion.md` a section "Corrections (round X)".
+  4. Commit (include `05` and `06` of the round without modifying them) and `git push`. The PR updates by itself.
+  5. Wait for CI (`gh pr checks --watch`). If it fails, fix it.
+  6. Stop and say: "Correcciones listas en el PR. Siguiente: `/revisa-codigo` en Antigravity".
+- **If it says APPROVED:**
+  0. If the verdict has "Instructions for the developer" (or an addendum with instructions), apply them **before the merge** and in the order given: some are pending tasks, such as opening issues or updating the PR. If any cannot be done, **stop** and tell the user; do not merge.
+  1. If `05` or `06` of the last round are not on the branch, commit them without modifying them and `git push`.
+  2. Confirm that the PR's CI is green (`gh pr checks`). If it is not, **stop** and tell the user: a PR with red CI is not merged.
+  3. Merge with `gh pr merge --merge --delete-branch` (merge commit, to keep the phase's small commits).
+  4. Update your local copy: `git checkout main` and `git pull`.
+  5. Stop and say: "Fase $0 cerrada (PR #<número> mergeado). Siguiente: `/fase-plan` con el número de la fase siguiente".

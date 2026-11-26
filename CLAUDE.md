@@ -1,41 +1,47 @@
 # AutoPrice Copilot
 
-Asistente de IA sobre autos seminuevos (function calling, RAG, agente LangGraph, MCP y varios proveedores de LLM). Es un proyecto de portafolio para vacantes de AI Engineer.
+An AI assistant for used cars (function calling, RAG, a LangGraph agent, MCP and several LLM providers). It is a portfolio project aimed at AI Engineer job openings.
 
-- **Especificación completa:** `docs/PROYECTO.md`. Léela antes de cualquier tarea. Solo el usuario la modifica.
-- **Tu rol** depende de cómo se abrió la sesión: `claude --agent desarrollador` o `claude --agent coordinador`. Sigue las instrucciones de tu agente.
+- **Full specification:** `docs/PROYECTO.md`. Read it before any task. Only the user edits it.
+- **Your role** depends on how the session was opened: `claude --agent desarrollador` (developer) or `claude --agent coordinador` (coordinator). Follow your agent's instructions.
 
-## Flujo entre agentes (por archivos)
+## Workflow between agents (through files)
 
-Todo vive en `docs/flujo/fase-N/`:
+Everything lives in `docs/flujo/fase-N/`:
 
-| Archivo | Lo escribe | Comando o workflow |
+| File | Written by | Command or workflow |
 |---|---|---|
-| `01-plan.md` | Desarrollador (Claude Code) | `/fase-plan N` |
-| `02-revision-antigravity.md` | Revisor (Antigravity) | `/revisa-plan` |
-| `03-decision.md` | Coordinador (Claude Code) | `/coord-plan N` |
-| `04-implementacion.md` | Desarrollador | `/fase-implementa N` |
-| `05-revision-codigo-antigravity.md` | Revisor | `/revisa-codigo` |
-| `06-veredicto.md` | Coordinador | `/coord-codigo N` |
+| `01-plan.md` | Developer (Claude Code) | `/fase-plan N` |
+| `02-revision-antigravity.md` | Reviewer (Antigravity) | `/revisa-plan` |
+| `03-decision.md` | Coordinator (Claude Code) | `/coord-plan N` |
+| `04-implementacion.md` | Developer | `/fase-implementa N` |
+| `05-revision-codigo-antigravity.md` | Reviewer | `/revisa-codigo` |
+| `06-veredicto.md` | Coordinator | `/coord-codigo N` |
 
-Si `06-veredicto.md` pide cambios, el desarrollador corre `/fase-corrige N` y se repiten los pasos 05 y 06.
+If `06-veredicto.md` asks for changes, the developer runs `/fase-corrige N` and steps 05 and 06 are repeated.
 
-**Un PR por fase:** `/fase-implementa` sube la rama `fase-N-<tema>` y abre un PR hacia `main`. Las correcciones se suben a ese mismo PR. `/fase-corrige` mergea el PR (merge commit) solo cuando el coordinador lo aprobó y el CI está en verde. Nada entra a `main` sin PR.
+**One PR per phase:** `/fase-implementa` pushes the branch `fase-N-<topic>` and opens a PR to `main`. Corrections are pushed to that same PR. `/fase-corrige` merges the PR (merge commit) only when the coordinator approved it and CI is green. Nothing reaches `main` without a PR.
 
-## Comandos del proyecto
+## Project commands
 
-- Instalar dependencias: `uv sync`
-- Pruebas: `uv run pytest`
-- Lint: `uv run ruff check .` y `uv run ruff format --check .`
-- Reglas de arquitectura: `uv run lint-imports` (en cuanto existan los contratos de `import-linter`)
+- Install dependencies: `uv sync`
+- Tests: `uv run pytest`
+- Lint: `uv run ruff check .` and `uv run ruff format --check .`
+- Architecture rules: `uv run lint-imports` (as soon as the `import-linter` contracts exist)
 
-La arquitectura, las reglas de dependencia y los principios (KISS, DRY, YAGNI, SOLID, clean code) están en `docs/PROYECTO.md`, sección "Arquitectura y principios de diseño". Son obligatorios para todos.
+The architecture, the dependency rules and the principles (KISS, DRY, YAGNI, SOLID, clean code) are in `docs/PROYECTO.md`, section "Architecture and design principles". They are mandatory for everyone.
 
-## Reglas para todos
+## Rules for everyone
 
-- Nunca leas, muestres ni copies el contenido de `.env`. Las llaves se leen solo desde variables de entorno en el código.
-- Nunca hagas `git push --force` ni reescribas el historial. Solo se borra una rama cuando su PR ya está mergeado (`gh pr merge --delete-branch`).
-- En documentos, PRs y commits usa `<ruta-al-repo>`, nunca rutas locales de la computadora del usuario.
-- Una fase a la vez. No se adelanta trabajo de fases futuras.
-- Si se encuentra un bug o una mejora que queda **fuera del alcance de la fase**, se registra como issue de GitHub (`gh issue create`, con la etiqueta `bug` o `enhancement`) y se enlaza desde el PR en "Known issues". Solo el PR que lo arregle usa `Fixes #N`. Lo que sí es de la fase se corrige en el mismo PR, sin issue.
-- Las explicaciones para el usuario van en español sencillo: está aprendiendo AI engineering y tiene que poder defender el proyecto en una entrevista.
+- Never read, show or copy the contents of `.env`. Keys are read only from environment variables in the code.
+- Never run `git push --force` or rewrite history. A branch is deleted only after its PR is merged (`gh pr merge --delete-branch`).
+- In documents, PRs and commits use `<path-to-repo>`, never local paths from the user's computer.
+- One phase at a time. Do not do work for future phases ahead of time.
+- If you find a bug or an improvement that is **outside the scope of the phase**, record it as a GitHub issue (`gh issue create`, with the `bug` or `enhancement` label) and link it from the PR under "Known issues". Only the PR that fixes it uses `Fixes #N`. What does belong to the phase is fixed in the same PR, without an issue.
+
+## Language
+
+- **English:** code, comments, commits, PRs, `README.md`, `docs/PROYECTO.md`, `docs/DATOS.md`, `docs/EVALS.md`, `docs/flujo/` for new phases, and the agent instructions (`.claude/`, `.agents/`).
+- **Spanish:** `docs/explicaciones/` (written in plain Spanish: the user is learning AI engineering and must be able to defend the project in an interview), `README.es.md`, the RAG documents in `data_docs/` (the product is for the Mexican market), and everything said to the user in the terminal or chat (including mentor mode).
+- The files of phases 0 to 5 in `docs/flujo/` were written in Spanish and are kept as they are. When reading them, use this glossary: APROBADO = APPROVED, APROBADO CON CAMBIOS = APPROVED WITH CHANGES, CAMBIOS REQUERIDOS = CHANGES REQUESTED, RECHAZADO = REJECTED, Bloqueantes = Blocking, Recomendados = Recommended, Opcionales = Optional, Fuera de alcance = Out of scope, Riesgos y dudas = Risks and open questions, Arquitectura y principios de diseño = Architecture and design principles.
+- The file names in `docs/flujo/` and the command names stay in Spanish; they are identifiers.

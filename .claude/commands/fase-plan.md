@@ -1,19 +1,19 @@
 ---
-description: Desarrollador — escribe el plan de una fase y se detiene
-argument-hint: [numero-de-fase]
+description: Developer — writes the plan for a phase and stops
+argument-hint: [phase-number]
 ---
 
-Escribe el plan de la **fase $0** según `docs/PROYECTO.md`.
+Write the plan for **phase $0** according to `docs/PROYECTO.md`.
 
-1. Lee `CLAUDE.md`, `docs/PROYECTO.md` y, si existen, `docs/flujo/` y `docs/explicaciones/` de las fases anteriores.
-2. Revisa los issues abiertos con `gh issue list --state open`. Los que correspondan al tema de esta fase, inclúyelos en el plan citando su número (`#N`) y, si los vas a arreglar, di en qué archivo; los demás déjalos abiertos. Si `gh` no está disponible, sigue sin ellos y avísalo en el plan.
-3. Crea `docs/flujo/fase-$0/01-plan.md` con estas secciones:
-   - **Objetivo**: qué entrega la fase y qué tecnologías de la vacante cubre
-   - **Archivos**: cuáles se crean o modifican, con una línea de para qué sirve cada uno
-   - **Decisiones técnicas**: cada una con las alternativas descartadas y por qué
-   - **Plan de pruebas**: qué se prueba y cómo se mockea lo externo
-   - **Riesgos y dudas**
-   - **Fuera de alcance**
-4. **No escribas código.** Detente y di: "Plan de fase $0 listo. Siguiente: `/revisa-plan` en Antigravity".
+1. Read `CLAUDE.md`, `docs/PROYECTO.md` and, if they exist, `docs/flujo/` and `docs/explicaciones/` from the previous phases.
+2. Check the open issues with `gh issue list --state open`. Include in the plan, citing their number (`#N`), the ones that belong to this phase's topic and, if you are going to fix them, say in which file; leave the rest open. If `gh` is not available, continue without them and say so in the plan.
+3. Create `docs/flujo/fase-$0/01-plan.md` (in English) with these sections:
+   - **Objective**: what the phase delivers and which job-opening technologies it covers
+   - **Files**: which are created or modified, with one line on what each is for
+   - **Technical decisions**: each one with the discarded alternatives and why
+   - **Test plan**: what is tested and how external things are mocked
+   - **Risks and open questions**
+   - **Out of scope**
+4. **Do not write code.** Stop and say: "Plan de fase $0 listo. Siguiente: `/revisa-plan` en Antigravity".
 
-Si es la fase 0, además confirma que `docs/PROYECTO.md` existe. Si no existe, detente y avísale al usuario.
+If it is phase 0, also confirm that `docs/PROYECTO.md` exists. If it does not, stop and tell the user.

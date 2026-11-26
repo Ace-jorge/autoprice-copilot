@@ -1,127 +1,127 @@
-# AutoPrice Copilot — Especificación del proyecto
+# AutoPrice Copilot — Project specification
 
-> Fuente de verdad para los tres agentes (desarrollador, revisor y coordinador). Solo el usuario la modifica.
+> Source of truth for the three agents (developer, reviewer and coordinator). Only the user modifies it.
 
-## Objetivo del proyecto
+## Project goal
 
-Construir un asistente de IA que responda preguntas sobre autos seminuevos (precio justo, comparación con autos similares, dudas técnicas de modelos), pensado para el mercado mexicano. Debe cubrir **de forma mínima pero funcional y defendible** este stack que piden vacantes de AI Engineer:
+Build an AI assistant that answers questions about used cars (fair price, comparison with similar cars, technical questions about models), designed for the Mexican market. It must cover, **in a minimal but working and defensible way**, this stack that AI Engineer job openings ask for:
 
 Python · LLMs · Function Calling · RAG · Vector Database · AI Agents / Agentic AI · LangGraph · MCP (Model Context Protocol) · OpenAI · Anthropic Claude · Google Gemini · Amazon Bedrock · Google Vertex AI · Azure AI Foundry · NVIDIA NIM (Nemotron)
 
-"Mínimo" significa: cada tecnología se usa de verdad en un flujo que funciona y tiene pruebas. No significa poner código muerto para que aparezca el nombre de la tecnología.
+"Minimal" means: each technology is really used in a flow that works and has tests. It does not mean adding dead code so that the technology's name appears.
 
-Este proyecto es la futura **capa conversacional de AutoPrice Radar**, un proyecto aparte de ML para valuación de autos que todavía no tiene datos ni modelo. Por eso todo lo que dependa de datos o del modelo de precio debe ser **intercambiable** (ver "Esquema de datos" e "Interfaz del modelo de precio").
+This project is the future **conversational layer of AutoPrice Radar**, a separate ML project for car valuation that does not yet have data or a model. For that reason everything that depends on the data or on the price model must be **interchangeable** (see "Data schema" and "Price model interface").
 
-## Restricciones (no negociables)
+## Constraints (non-negotiable)
 
-1. **Costo cero.**
-   - **Dos LLM en vivo que compiten entre sí: un modelo vía NVIDIA NIM (hoy Nemotron) y Google Gemini (free tier).** Hasta la Fase 4 el proveedor por defecto es `nvidia_nim`. En la Fase 4 se decide cuál queda por defecto según los resultados de la evaluación (ver "Comparación de proveedores").
-   - **Modelo vía NVIDIA NIM** (build.nvidia.com, endpoint gratuito, API compatible con OpenAI en `https://integrate.api.nvidia.com/v1`, variable `NVIDIA_API_KEY`). Usa `langchain-nvidia-ai-endpoints` (`ChatNVIDIA`) o `ChatOpenAI` con `base_url`. Se usa un modelo con "Free Endpoint" y tool calling. Hoy (nov-2026) es Nemotron, porque NVIDIA retiró el endpoint gratuito de DeepSeek. El ID del modelo va en configuración, nunca fijo en el código.
-   - **Google Gemini (free tier)**: verifica en la documentación oficial de Google qué modelo Gemini con tool calling está hoy en el free tier y ponlo en configuración.
-   - Los embeddings se hacen **en local** (`sentence-transformers`, un modelo multilingüe porque las preguntas son en español).
-   - Los demás proveedores (OpenAI, Anthropic, Bedrock, Vertex AI, Azure AI Foundry) se implementan como adaptadores configurables y se prueban con **mocks**.
-   - El README dice con honestidad qué se probó en vivo y qué no.
-2. **Datos de Hugging Face, descargados por script.**
-   - `scripts/download_data.py` descarga con la librería `datasets` y transforma al esquema del proyecto. **Los datos no se suben a git** (`data/` va en `.gitignore`).
-   - Busca en Hugging Face el mejor dataset tabular de autos usados con estos criterios, en orden: (a) que la licencia permita su uso; (b) que sea de México o LatAm, si existe; (c) que tenga marca, modelo, año, kilometraje, transmisión y precio; (d) que tenga al menos varios miles de filas. Candidato si no hay nada mejor: `vumichien/kagglex-cohort4` (EE.UU., precios en USD; **revisa su licencia y su origen en la ficha del dataset** antes de usarlo).
-   - Si el dataset no es mexicano, **no conviertas los precios a pesos ni inventes ciudades mexicanas**. Se usa como proxy con su moneda real (`currency = "USD"`), y el README lo dice con claridad: "datos de EE.UU. como proxy; esquema listo para datos mexicanos de AutoPrice Radar".
-   - Para el RAG busca también en Hugging Face un dataset de reseñas o fichas técnicas de autos con licencia compatible. Si no hay uno adecuado, escribe unos 25 documentos propios en `data_docs/` (estos sí van en git) y di en el README que son de elaboración propia.
-   - Registra en `docs/DATOS.md`: dataset usado, URL, licencia, número de filas, columnas originales y cómo se mapearon al esquema.
-3. **Nada de secretos en git.** Las llaves van en `.env` (en `.gitignore`) y se incluye un `.env.example`.
-4. **Las pruebas corren sin internet ni llaves.** El LLM y la descarga de datos se mockean, con un dataset mini de prueba en `tests/fixtures/`. El CI de GitHub Actions las ejecuta.
-5. **Una fase a la vez.** No empiezas una fase sin un `03-decision.md` del coordinador que lo autorice.
-6. **El dueño del proyecto tiene que poder explicarlo en una entrevista.** Cada fase termina con una explicación en español, para alguien que apenas está aprendiendo estos temas.
+1. **Zero cost.**
+   - **Two live LLMs that compete with each other: a model through NVIDIA NIM (today Nemotron) and Google Gemini (free tier).** Until Phase 4 the default provider is `nvidia_nim`. In Phase 4 it is decided which one stays as the default according to the evaluation results (see "Provider comparison").
+   - **Model through NVIDIA NIM** (build.nvidia.com, free endpoint, OpenAI-compatible API at `https://integrate.api.nvidia.com/v1`, variable `NVIDIA_API_KEY`). Use `langchain-nvidia-ai-endpoints` (`ChatNVIDIA`) or `ChatOpenAI` with `base_url`. A model with a "Free Endpoint" and tool calling is used. Today (Nov 2026) it is Nemotron, because NVIDIA withdrew the free DeepSeek endpoint. The model ID goes in configuration, never hard-coded.
+   - **Google Gemini (free tier)**: check in Google's official documentation which Gemini model with tool calling is in the free tier today and put it in configuration.
+   - Embeddings are computed **locally** (`sentence-transformers`, a multilingual model because the questions are in Spanish).
+   - The other providers (OpenAI, Anthropic, Bedrock, Vertex AI, Azure AI Foundry) are implemented as configurable adapters and tested with **mocks**.
+   - The README states honestly what was tested live and what was not.
+2. **Hugging Face data, downloaded by script.**
+   - `scripts/download_data.py` downloads with the `datasets` library and transforms into the project's schema. **The data is not committed to git** (`data/` goes in `.gitignore`).
+   - Search Hugging Face for the best tabular used-car dataset with these criteria, in order: (a) the license allows its use; (b) it is from Mexico or LatAm, if one exists; (c) it has make, model, year, mileage, transmission and price; (d) it has at least several thousand rows. Candidate if there is nothing better: `vumichien/kagglex-cohort4` (US, prices in USD; **check its license and origin on the dataset card** before using it).
+   - If the dataset is not Mexican, **do not convert prices to pesos or invent Mexican cities**. It is used as a proxy with its real currency (`currency = "USD"`), and the README says so clearly: "US data as a proxy; schema ready for Mexican data from AutoPrice Radar".
+   - For the RAG, also search Hugging Face for a dataset of car reviews or technical sheets with a compatible license. If there is no suitable one, write about 25 documents of our own in `data_docs/` (these are committed to git) and state in the README that they are self-authored.
+   - Record in `docs/DATOS.md`: dataset used, URL, license, number of rows, original columns and how they were mapped to the schema.
+3. **No secrets in git.** Keys go in `.env` (in `.gitignore`) and a `.env.example` is included.
+4. **Tests run without internet or keys.** The LLM and the data download are mocked, with a mini test dataset in `tests/fixtures/`. The GitHub Actions CI runs them.
+5. **One phase at a time.** You do not start a phase without a `03-decision.md` from the coordinator authorizing it.
+6. **The project owner must be able to explain it in an interview.** Each phase ends with an explanation in Spanish, for someone who is just learning these topics.
 
-## Esquema de datos (compartido con AutoPrice Radar)
+## Data schema (shared with AutoPrice Radar)
 
-En `src/autoprice_copilot/schema.py` se definen dos modelos Pydantic: las características del auto (la entrada del modelo de precio, sin precio) y el anuncio completo (características + precio, para entrenar y para buscar similares).
+`src/autoprice_copilot/schema.py` defines two Pydantic models: the car's features (the price model's input, without price) and the full listing (features + price, for training and for finding similar cars).
 
-**`CarFeatures`**: lo que se sabe de un auto **sin conocer su precio**.
+**`CarFeatures`**: what is known about a car **without knowing its price**.
 
-| campo | tipo | obligatorio | nota |
+| field | type | required | note |
 | --- | --- | --- | --- |
-| `make` (marca) | str | sí | |
-| `model` (modelo) | str | sí | |
+| `make` | str | yes | |
+| `model` | str | yes | |
 | `version` | str | no | |
-| `year` (año) | int | sí | |
-| `mileage_km` (kilometraje) | int | sí | si el origen viene en millas, convierte y documenta la conversión |
-| `transmission` | str | sí | normalizado: `manual` / `automatic` / `other` |
+| `year` | int | yes | |
+| `mileage_km` | int | yes | if the source comes in miles, convert and document the conversion |
+| `transmission` | str | yes | normalized: `manual` / `automatic` / `other` |
 | `fuel_type` | str | no | |
-| `city` | str | no | no se inventa |
-| `cosmetic_condition` (estado estético) | str | no | reservado para Radar; puede quedar vacío |
+| `city` | str | no | not invented |
+| `cosmetic_condition` | str | no | reserved for Radar; may stay empty |
 
-**`CarListing(CarFeatures)`**: un anuncio real, que **hereda** todos los campos de `CarFeatures` y agrega:
+**`CarListing(CarFeatures)`**: a real listing, which **inherits** all the fields of `CarFeatures` and adds:
 
-| campo | tipo | obligatorio | nota |
+| field | type | required | note |
 | --- | --- | --- | --- |
-| `price` | float | sí | > 0 |
-| `currency` | str | sí | `"USD"` o `"MXN"`, el que traiga el origen |
-| `source` | str | sí | id del dataset de origen |
+| `price` | float | yes | > 0 |
+| `currency` | str | yes | `"USD"` or `"MXN"`, whichever the source has |
+| `source` | str | yes | id of the source dataset |
 
-Cómo se usa cada uno:
+How each one is used:
 
-- El **dataset** se mapea a `CarListing`: con él se entrena el modelo de precio y se buscan autos similares.
-- `estimate_price` y `PriceModel` reciben **`CarFeatures`**, porque se usan justo cuando no se conoce el precio.
-- Un `CarListing` también es un `CarFeatures` (herencia), así que se puede estimar el precio de un anuncio real para comparar estimado contra precio pedido.
+- The **dataset** is mapped to `CarListing`: it is used to train the price model and to find similar cars.
+- `estimate_price` and `PriceModel` receive **`CarFeatures`**, because they are used precisely when the price is not known.
+- A `CarListing` is also a `CarFeatures` (inheritance), so the price of a real listing can be estimated to compare the estimate against the asking price.
 
-Toda la app trabaja solo con estos dos modelos, nunca con columnas crudas del dataset. Cambiar de fuente de datos = escribir un nuevo mapeo, nada más.
+The whole app works only with these two models, never with raw dataset columns. Changing the data source = writing a new mapping, nothing else.
 
-## Interfaz del modelo de precio (intercambiable)
+## Price model interface (interchangeable)
 
-En `src/autoprice_copilot/pricing/`:
+In `src/autoprice_copilot/pricing/`:
 
-- Un `Protocol` llamado `PriceModel` con el método `estimate(features: CarFeatures) -> PriceEstimate`. `PriceEstimate` incluye precio estimado, rango (mínimo y máximo), moneda y `model_name`.
-- `BaselinePriceModel`: regresión con scikit-learn **entrenada con `CarListing`** del dataset de HF (X = campos de `CarFeatures`, y = `price`). Guarda métricas (MAE, R²) en `docs/DATOS.md`. La moneda de `PriceEstimate` es la de los datos con que se entrenó.
-- `AutoPriceRadarModel`: stub documentado que lanza `NotImplementedError` con un mensaje claro. Es el punto donde después se conecta el modelo real de Radar.
-- Se elige por configuración (`PRICE_MODEL=baseline`). Las tools y el agente dependen solo del `Protocol`.
+- A `Protocol` called `PriceModel` with the method `estimate(features: CarFeatures) -> PriceEstimate`. `PriceEstimate` includes the estimated price, range (minimum and maximum), currency and `model_name`.
+- `BaselinePriceModel`: scikit-learn regression **trained with `CarListing`** from the HF dataset (X = `CarFeatures` fields, y = `price`). It saves metrics (MAE, R²) in `docs/DATOS.md`. The currency of `PriceEstimate` is that of the data it was trained with.
+- `AutoPriceRadarModel`: a documented stub that raises `NotImplementedError` with a clear message. It is the point where Radar's real model is plugged in later.
+- It is chosen through configuration (`PRICE_MODEL=baseline`). The tools and the agent depend only on the `Protocol`.
 
-## Calidad de respuestas (enfoque empresarial)
+## Answer quality (enterprise approach)
 
-- **Citas obligatorias en RAG:** cada respuesta que use documentos incluye las fuentes (documento y fragmento). El retriever devuelve metadatos y el agente los muestra.
-- **"No sé" antes que inventar:** si el retriever no encuentra nada relevante (umbral de similitud configurable) o las tools fallan, el agente lo dice. No inventa precios ni especificaciones. Esto se prueba con pruebas automáticas.
-- **Evaluación:** en `evals/preguntas.yaml` van de 15 a 20 preguntas con lo que se espera: qué tool debía usarse, si debía citar fuente y si debía responder "no sé". `scripts/run_evals.py` las corre contra el LLM real y genera `docs/EVALS.md` con aciertos por categoría. No corre en CI porque necesita llaves.
+- **Mandatory citations in RAG:** every answer that uses documents includes the sources (document and fragment). The retriever returns metadata and the agent shows it.
+- **"I don't know" before making things up:** if the retriever finds nothing relevant (configurable similarity threshold) or the tools fail, the agent says so. It does not invent prices or specifications. This is tested with automated tests.
+- **Evaluation:** `evals/preguntas.yaml` holds 15 to 20 questions with what is expected: which tool should be used, whether it should cite a source and whether it should answer "I don't know". `scripts/run_evals.py` runs them against the real LLM and generates `docs/EVALS.md` with hits per category. It does not run in CI because it needs keys.
 
-## Comparación de proveedores (NVIDIA NIM vs Gemini)
+## Provider comparison (NVIDIA NIM vs Gemini)
 
-- `scripts/run_evals.py --providers nvidia_nim,gemini` corre **las mismas preguntas, con el mismo prompt de sistema y la misma temperatura (0)** contra ambos proveedores. Cada pregunta se repite 3 veces para medir consistencia.
-- Métricas por proveedor:
-  - % de herramienta correcta elegida
-  - % de llamadas a herramientas con argumentos válidos (que pasan la validación del esquema)
-  - % de respuestas con cita cuando correspondía
-  - % de "no sé" correcto (ni inventó ni se negó sin razón)
-  - Consistencia entre las 3 repeticiones
-  - Latencia p50 y p95
-  - Errores de límite de uso (rate limit) y otros errores de API
-  - Calidad del español (revisión manual de 5 respuestas, documentada)
-- Resultado en `docs/EVALS.md`: tabla comparativa, 2 o 3 ejemplos concretos donde difieren y una **decisión justificada** de cuál queda por defecto (`DEFAULT_PROVIDER` en configuración). El otro queda como respaldo automático si el primero falla o llega a su límite.
-- Si un proveedor falla por límite de uso, el script reintenta con espera y registra el error. No cuenta como respuesta incorrecta, pero sí se reporta.
+- `scripts/run_evals.py --providers nvidia_nim,gemini` runs **the same questions, with the same system prompt and the same temperature (0)** against both providers. Each question is repeated 3 times to measure consistency.
+- Metrics per provider:
+  - % of correct tool chosen
+  - % of tool calls with valid arguments (that pass schema validation)
+  - % of answers with a citation when one was due
+  - % of correct "I don't know" (neither made things up nor refused for no reason)
+  - Consistency across the 3 repetitions
+  - Latency p50 and p95
+  - Rate-limit errors and other API errors
+  - Spanish quality (manual review of 5 answers, documented)
+- Result in `docs/EVALS.md`: a comparison table, 2 or 3 concrete examples where they differ and a **justified decision** on which one stays as the default (`DEFAULT_PROVIDER` in configuration). The other remains as an automatic fallback if the first one fails or reaches its limit.
+- If a provider fails because of a rate limit, the script retries with a wait and records the error. It does not count as an incorrect answer, but it is reported.
 
-## Stack técnico
+## Technical stack
 
-- Python 3.11+, `uv` para dependencias, `ruff` para lint, `pytest` para pruebas e `import-linter` para verificar las reglas de dependencia
-- LangChain (modelos de chat y utilidades) + **LangGraph** para el agente
-- **ChromaDB** en local como base de datos vectorial
-- `scikit-learn` para el modelo de precio baseline
-- `datasets` (Hugging Face) para descargar datos
-- **MCP**: SDK oficial de Python (`mcp`, con FastMCP)
-- FastAPI para la API y Streamlit para una demo mínima
-- Docker (un `Dockerfile`)
-- Código, nombres y comentarios en **inglés**. Docs de flujo y explicaciones en **español**. `README.md` en inglés y `README.es.md` en español.
+- Python 3.11+, `uv` for dependencies, `ruff` for lint, `pytest` for tests and `import-linter` to verify the dependency rules
+- LangChain (chat models and utilities) + **LangGraph** for the agent
+- **ChromaDB** locally as the vector database
+- `scikit-learn` for the baseline price model
+- `datasets` (Hugging Face) to download data
+- **MCP**: the official Python SDK (`mcp`, with FastMCP)
+- FastAPI for the API and Streamlit for a minimal demo
+- Docker (one `Dockerfile`)
+- Language: see the "Language" section of `CLAUDE.md`. In short: code, names, comments, commits, PRs, `README.md` and the flow docs are in **English**; `docs/explicaciones/` and `README.es.md` are in **Spanish**.
 
-## Arquitectura objetivo
+## Target architecture
 
 ```
 src/autoprice_copilot/
-  schema.py       # CarFeatures y CarListing (esquema compartido con Radar)
-  config.py       # Settings (pydantic-settings) leídas de variables de entorno
-  wiring.py       # composition root: arma las implementaciones concretas según config y las inyecta
-  data/           # mapeos dataset HF -> CarListing
+  schema.py       # CarFeatures and CarListing (schema shared with Radar)
+  config.py       # Settings (pydantic-settings) read from environment variables
+  wiring.py       # composition root: builds the concrete implementations according to config and injects them
+  data/           # HF dataset -> CarListing mappings
   pricing/        # PriceModel (Protocol), BaselinePriceModel, AutoPriceRadarModel (stub)
   providers/      # factory get_chat_model(provider): nvidia_nim (live), gemini (live), openai, anthropic, bedrock, vertex, azure_foundry; DEFAULT_PROVIDER + fallback
-  rag/            # ingesta (chunking + embeddings locales), retriever sobre Chroma con metadatos para citas
+  rag/            # ingestion (chunking + local embeddings), retriever over Chroma with metadata for citations
   tools/          # estimate_price, search_similar_listings, search_docs (function calling)
-  agent/          # grafo LangGraph: decide herramienta -> ejecuta -> responde (con citas o "no sé"), memoria por sesión
-  mcp_server/     # servidor MCP que expone las mismas tools
+  agent/          # LangGraph graph: choose tool -> run -> answer (with citations or "I don't know"), per-session memory
+  mcp_server/     # MCP server that exposes the same tools
   api/            # FastAPI: POST /chat
 app/streamlit_app.py
 scripts/download_data.py
@@ -129,91 +129,91 @@ scripts/run_evals.py
 evals/preguntas.yaml
 tests/
 docs/PROYECTO.md  docs/DATOS.md  docs/EVALS.md
-docs/flujo/       # comunicación entre agentes
+docs/flujo/       # communication between agents
 docs/explicaciones/
 ```
 
-## Arquitectura y principios de diseño
+## Architecture and design principles
 
-### Estilo: capas con puertos y adaptadores ("hexagonal ligera")
+### Style: layers with ports and adapters ("light hexagonal")
 
-El núcleo (las tools) no depende de nada externo. El LLM, el dataset, Chroma y el modelo de precio se conectan a través de interfaces (puertos) con implementaciones intercambiables (adaptadores).
+The core (the tools) depends on nothing external. The LLM, the dataset, Chroma and the price model are connected through interfaces (ports) with interchangeable implementations (adapters).
 
 ```
- Entradas:   agent/   mcp_server/   api/   app/streamlit_app.py
-                \          |         |          /
-                 +---------+----+----+---------+
-                                v
- Núcleo:                     tools/          (una sola implementación de cada tool)
-                                |  depende solo de puertos
-              +-----------------+-----------------+
-              v                 v                 v
- Puertos:  PriceModel      get_chat_model()    Retriever
- Adaptad.: Baseline,       NVIDIA NIM, Gemini,   Chroma
-           Radar (stub)    OpenAI, Claude...
+ Entry points:  agent/   mcp_server/   api/   app/streamlit_app.py
+                   \          |         |          /
+                    +---------+----+----+---------+
+                                   v
+ Core:                          tools/          (a single implementation of each tool)
+                                   |  depends only on ports
+                 +-----------------+-----------------+
+                 v                 v                 v
+ Ports:     PriceModel      get_chat_model()    Retriever
+ Adapters:  Baseline,       NVIDIA NIM, Gemini,   Chroma
+            Radar (stub)    OpenAI, Claude...
 ```
 
-- **Puertos:** `PriceModel` (Protocol en `pricing/`), `Retriever` (Protocol en `rag/`) y la factory `get_chat_model()` (en `providers/`, devuelve un `BaseChatModel` de `langchain_core`).
-- **Adaptadores:** `BaselinePriceModel`, `AutoPriceRadarModel`, cada proveedor de LLM y el retriever sobre Chroma.
-- **Composition root:** `wiring.py` es el único lugar que decide qué implementación concreta se usa (según `config.py`) y la inyecta. Las tools reciben sus dependencias por parámetro o constructor; no las crean ni las importan concretas. Esto es lo que permite probar con mocks.
-- **No se usa Clean Architecture completa** (entidades, casos de uso, repositorios, presentadores): para este tamaño serían capas vacías que solo pasan datos. Viola KISS.
+- **Ports:** `PriceModel` (Protocol in `pricing/`), `Retriever` (Protocol in `rag/`) and the factory `get_chat_model()` (in `providers/`, returns a `BaseChatModel` from `langchain_core`).
+- **Adapters:** `BaselinePriceModel`, `AutoPriceRadarModel`, each LLM provider and the Chroma-based retriever.
+- **Composition root:** `wiring.py` is the only place that decides which concrete implementation is used (according to `config.py`) and injects it. The tools receive their dependencies as a parameter or in the constructor; they do not create them or import the concrete ones. This is what makes testing with mocks possible.
+- **Full Clean Architecture is not used** (entities, use cases, repositories, presenters): at this size they would be empty layers that only pass data along. It violates KISS.
 
-### Reglas de dependencia (obligatorias)
+### Dependency rules (mandatory)
 
-| Módulo | Puede importar del proyecto | No puede importar |
+| Module | May import from the project | May not import |
 | --- | --- | --- |
-| `schema.py`, `config.py` | nada del proyecto | — |
-| `data/`, `pricing/`, `rag/`, `providers/` | `schema`, `config` | entre sí, ni nada de las capas de arriba |
-| `tools/` | `schema`, `config` y los **puertos** de `pricing/` y `rag/` | adaptadores concretos, `agent/`, `api/`, `mcp_server/`, `wiring` |
+| `schema.py`, `config.py` | nothing from the project | — |
+| `data/`, `pricing/`, `rag/`, `providers/` | `schema`, `config` | each other, or anything from the layers above |
+| `tools/` | `schema`, `config` and the **ports** of `pricing/` and `rag/` | concrete adapters, `agent/`, `api/`, `mcp_server/`, `wiring` |
 | `agent/` | `tools/`, `providers/`, `schema`, `config` | `api/`, `mcp_server/` |
-| `wiring.py` | cualquier módulo de `src/` | `api/`, `mcp_server/`, `app/` |
-| `api/`, `mcp_server/`, `app/` | `agent/`, `tools/`, `wiring`, `schema`, `config` | entre sí |
+| `wiring.py` | any module in `src/` | `api/`, `mcp_server/`, `app/` |
+| `api/`, `mcp_server/`, `app/` | `agent/`, `tools/`, `wiring`, `schema`, `config` | each other |
 
-Librerías externas confinadas a su adaptador:
+External libraries confined to their adapter:
 
-- SDKs de proveedores (`langchain_nvidia_ai_endpoints`, `langchain_google_genai`, `langchain_openai`, `langchain_anthropic`, `langchain_aws`, `langchain_google_vertexai`, `langchain_azure_ai`): solo en `providers/`.
-- `chromadb` y `sentence_transformers`: solo en `rag/`.
-- `sklearn`: solo en `pricing/`.
-- `datasets` (Hugging Face): solo en `data/` y `scripts/`.
-- Columnas crudas del dataset: solo en `data/`.
+- Provider SDKs (`langchain_nvidia_ai_endpoints`, `langchain_google_genai`, `langchain_openai`, `langchain_anthropic`, `langchain_aws`, `langchain_google_vertexai`, `langchain_azure_ai`): only in `providers/`.
+- `chromadb` and `sentence_transformers`: only in `rag/`.
+- `sklearn`: only in `pricing/`.
+- `datasets` (Hugging Face): only in `data/` and `scripts/`.
+- Raw dataset columns: only in `data/`.
 
-Estas reglas **se verifican automáticamente** con `import-linter` (contratos en `pyproject.toml`), que corre en CI junto con `ruff` y `pytest`.
+These rules are **verified automatically** with `import-linter` (contracts in `pyproject.toml`), which runs in CI together with `ruff` and `pytest`.
 
-### Principios
+### Principles
 
-| Principio | Cómo se aplica aquí |
+| Principle | How it is applied here |
 | --- | --- |
-| **KISS** | La solución más simple que cumpla la fase. Sin capas, patrones ni abstracciones que no se usen hoy. Si una regla de esta sección complica el código, gana KISS y se documenta la excepción en "Decisiones técnicas" del plan |
-| **DRY** | Cada tool se implementa una vez y la usan el agente, MCP y la API. El esquema se define una sola vez en `schema.py`. Los prompts de sistema viven en un solo archivo. Pero no se fuerza DRY con abstracciones prematuras: duplicar 3 líneas es mejor que una abstracción confusa |
-| **YAGNI** | Nada "por si acaso": el stub de Radar no se implementa hasta que exista el modelo; no se agregan proveedores, endpoints ni opciones fuera de la fase |
-| **SOLID: S** | Un módulo, una responsabilidad: `rag/` recupera, `pricing/` estima, `providers/` crea modelos, `tools/` orquesta, `agent/` decide |
-| **SOLID: O** | Agregar un proveedor o un modelo de precio = un adaptador nuevo, sin modificar `tools/` ni `agent/` |
-| **SOLID: L** | Cualquier implementación de `PriceModel` o `Retriever` debe poder sustituir a otra sin que las tools lo noten (mismo contrato, mismos errores) |
-| **SOLID: I** | Interfaces pequeñas: `PriceModel` tiene un método (`estimate`), `Retriever` uno (`search`) |
-| **SOLID: D** | Las tools dependen de los puertos, no de las implementaciones. `wiring.py` inyecta las concretas |
-| **Separación de responsabilidades** | Mapeo de datos en `data/`, lógica en `tools/`, decisión en `agent/`, entrega en `api/`/`mcp_server/`/`app/` |
-| **Configuración sobre código** | Proveedor, IDs de modelos, umbrales y rutas en `config.py` (desde variables de entorno), nunca fijos en el código |
+| **KISS** | The simplest solution that meets the phase. No layers, patterns or abstractions that are not used today. If a rule of this section complicates the code, KISS wins and the exception is documented under "Technical decisions" in the plan |
+| **DRY** | Each tool is implemented once and used by the agent, MCP and the API. The schema is defined only once in `schema.py`. System prompts live in a single file. But DRY is not forced with premature abstractions: duplicating 3 lines is better than a confusing abstraction |
+| **YAGNI** | Nothing "just in case": the Radar stub is not implemented until the model exists; no providers, endpoints or options outside the phase are added |
+| **SOLID: S** | One module, one responsibility: `rag/` retrieves, `pricing/` estimates, `providers/` creates models, `tools/` orchestrates, `agent/` decides |
+| **SOLID: O** | Adding a provider or a price model = a new adapter, without modifying `tools/` or `agent/` |
+| **SOLID: L** | Any implementation of `PriceModel` or `Retriever` must be able to replace another without the tools noticing (same contract, same errors) |
+| **SOLID: I** | Small interfaces: `PriceModel` has one method (`estimate`), `Retriever` has one (`search`) |
+| **SOLID: D** | The tools depend on the ports, not on the implementations. `wiring.py` injects the concrete ones |
+| **Separation of concerns** | Data mapping in `data/`, logic in `tools/`, decisions in `agent/`, delivery in `api/`/`mcp_server/`/`app/` |
+| **Configuration over code** | Provider, model IDs, thresholds and paths in `config.py` (from environment variables), never hard-coded |
 
-### Clean code (reglas concretas)
+### Clean code (concrete rules)
 
-- Type hints en todo el código de `src/`. Los modelos de datos son Pydantic.
-- Nombres descriptivos en inglés. Nada de abreviaturas crípticas (`df2`, `tmp`, `x1`).
-- Funciones cortas y de un solo propósito. Como guía, ~30 líneas: si pasa de eso, probablemente hace dos cosas.
-- Sin números ni strings mágicos: constantes con nombre o `config.py`.
-- Errores explícitos: excepciones propias del proyecto (por ejemplo, `PriceModelNotAvailableError`), nunca `except Exception: pass`. Cuando una tool falla, le devuelve al LLM un error estructurado y entendible, no un traceback.
-- `logging`, no `print`, en `src/`.
-- Comentarios solo para explicar el **por qué**, no el qué. Docstrings en funciones y clases públicas.
-- Pruebas legibles, con estructura arrange-act-assert y nombres que describen el comportamiento (`test_estimate_price_returns_range_in_training_currency`). Los mocks van en los puertos, no dentro de la lógica.
+- Type hints in all `src/` code. The data models are Pydantic.
+- Descriptive names in English. No cryptic abbreviations (`df2`, `tmp`, `x1`).
+- Short, single-purpose functions. As a guide, ~30 lines: if it goes beyond that, it probably does two things.
+- No magic numbers or strings: named constants or `config.py`.
+- Explicit errors: project-specific exceptions (for example, `PriceModelNotAvailableError`), never `except Exception: pass`. When a tool fails, it returns a structured, understandable error to the LLM, not a traceback.
+- `logging`, not `print`, in `src/`.
+- Comments only to explain the **why**, not the what. Docstrings on public functions and classes.
+- Readable tests, with an arrange-act-assert structure and names that describe the behavior (`test_estimate_price_returns_range_in_training_currency`). Mocks go on the ports, not inside the logic.
 
-## Fases
+## Phases
 
-| Fase | Entregable | Tecnologías que cubre |
+| Phase | Deliverable | Technologies covered |
 | --- | --- | --- |
-| 0 | Esqueleto, uv, ruff, pytest, CI, `.env.example`, `CLAUDE.md` del proyecto, `schema.py` | Python |
-| 1 | Ajustar `schema.py` a `CarFeatures` + `CarListing` (si la fase 0 solo creó `CarListing`) + `config.py` y `wiring.py` si no existen + contratos de `import-linter` en CI + `download_data.py` + mapeo a `CarListing` + `docs/DATOS.md` + `PriceModel` (recibe `CarFeatures`) y baseline con métricas | Datos (Hugging Face), ML |
-| 2 | Tools `estimate_price` y `search_similar_listings` con **function calling**, funcionando con **ambos** proveedores en vivo (NVIDIA NIM y Gemini) a través de la misma factory | LLMs, Function Calling, NVIDIA NIM, Gemini |
-| 3 | RAG: ingesta, embeddings locales, Chroma, tool `search_docs` con citas y umbral de "no sé" | RAG, Vector DB |
-| 4 | Agente en LangGraph con memoria y respaldo automático entre proveedores + `evals/` + `run_evals.py` + **comparación NVIDIA NIM vs Gemini** + decisión del proveedor por defecto en `docs/EVALS.md` | LangGraph, AI Agents, Agentic AI, evaluación de LLMs |
-| 5 | Servidor MCP con las tools, probado desde Claude Desktop o Claude Code como cliente | MCP |
-| 6 | Adaptadores OpenAI, Anthropic, Bedrock, Vertex AI y Azure AI Foundry + pruebas con mocks + guía de configuración por proveedor | Multi-proveedor |
-| 7 | FastAPI + Streamlit + Docker + README final con diagrama (Mermaid), tabla "probado en vivo / con mock", resultados de evals y GIF de la demo | Entrega |
+| 0 | Skeleton, uv, ruff, pytest, CI, `.env.example`, the project's `CLAUDE.md`, `schema.py` | Python |
+| 1 | Adjust `schema.py` to `CarFeatures` + `CarListing` (if phase 0 only created `CarListing`) + `config.py` and `wiring.py` if they do not exist + `import-linter` contracts in CI + `download_data.py` + mapping to `CarListing` + `docs/DATOS.md` + `PriceModel` (receives `CarFeatures`) and baseline with metrics | Data (Hugging Face), ML |
+| 2 | Tools `estimate_price` and `search_similar_listings` with **function calling**, working with **both** providers live (NVIDIA NIM and Gemini) through the same factory | LLMs, Function Calling, NVIDIA NIM, Gemini |
+| 3 | RAG: ingestion, local embeddings, Chroma, tool `search_docs` with citations and an "I don't know" threshold | RAG, Vector DB |
+| 4 | LangGraph agent with memory and automatic fallback between providers + `evals/` + `run_evals.py` + **NVIDIA NIM vs Gemini comparison** + default provider decision in `docs/EVALS.md` | LangGraph, AI Agents, Agentic AI, LLM evaluation |
+| 5 | MCP server with the tools, tested from Claude Desktop or Claude Code as a client | MCP |
+| 6 | OpenAI, Anthropic, Bedrock, Vertex AI and Azure AI Foundry adapters + tests with mocks + a per-provider configuration guide | Multi-provider |
+| 7 | FastAPI + Streamlit + Docker + final README with a diagram (Mermaid), a "tested live / with mock" table, eval results and a demo GIF | Delivery |
