@@ -22,6 +22,7 @@ from autoprice_copilot.rag.base import Embedder, Retriever
 from autoprice_copilot.rag.chroma_store import ChromaRetriever
 from autoprice_copilot.rag.embeddings import SentenceTransformerEmbedder
 from autoprice_copilot.tools.langchain_tools import build_langchain_tools
+from autoprice_copilot.tools.toolbox import Toolbox
 
 
 def build_price_model(settings: Settings) -> PriceModel:
@@ -67,14 +68,15 @@ def build_retriever(settings: Settings) -> Retriever:
     )
 
 
-def build_tools(settings: Settings) -> list[BaseTool]:
-    """Build the function-calling tools with the configured price model, listings and docs.
+def build_toolbox(settings: Settings) -> Toolbox:
+    """Build the tools' dependencies: the configured price model, listings and docs.
 
-    Fails at startup, with the command to run, if the listings were never downloaded
+    Fails at startup, with the command to run, if the price model was never trained
+    (``PriceModelNotAvailableError``), the listings were never downloaded
     (``ListingsNotAvailableError``) or the document index was never built
     (``RetrieverNotAvailableError``).
     """
-    return build_langchain_tools(
+    return Toolbox(
         price_model=build_price_model(settings),
         listings=load_all_listings(settings.listings_dir),
         similar_listings_limit=settings.similar_listings_limit,
@@ -82,6 +84,11 @@ def build_tools(settings: Settings) -> list[BaseTool]:
         retriever=build_retriever(settings),
         docs_min_score=settings.rag_min_score,
     )
+
+
+def build_tools(settings: Settings) -> list[BaseTool]:
+    """Build the function-calling tools over ``build_toolbox`` (same startup errors)."""
+    return build_langchain_tools(build_toolbox(settings))
 
 
 def build_retry_policy(settings: Settings) -> RetryPolicy:

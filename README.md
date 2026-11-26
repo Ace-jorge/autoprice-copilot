@@ -1,6 +1,6 @@
 # AutoPrice Copilot
 
-> 🚧 **Work in progress.** This repository is being built phase by phase. Today it has the data schema, a dataset from Hugging Face, a baseline price model, three tools (including document search with citations), and a LangGraph agent with memory and automatic fallback between two live LLM providers, compared with an evaluation.
+> 🚧 **Work in progress.** This repository is being built phase by phase. Today it has the data schema, a dataset from Hugging Face, a baseline price model, three tools (including document search with citations), a LangGraph agent with memory and automatic fallback between two live LLM providers, compared with an evaluation, and an MCP server that exposes the tools.
 
 AutoPrice Copilot will be an AI assistant that answers questions about used cars (fair price, comparison with similar listings, technical questions about models), aimed at the Mexican market. It is planned as the conversational layer of AutoPrice Radar, a separate ML project for car valuation.
 
@@ -16,6 +16,7 @@ AutoPrice Copilot will be an AI assistant that answers questions about used cars
 - `providers/`: `get_chat_model(provider)` returns a LangChain chat model for **NVIDIA NIM** (Nemotron) or **Google Gemini**.
 - `agent/`: a **LangGraph** agent (4 nodes, 2 conditional edges) with per-session memory, retries with exponential backoff and automatic fallback to the other provider. When the documents do not cover a question, the code itself answers "I don't know", without asking the LLM again. Citations are appended by code.
 - `evals/` and `src/autoprice_copilot/evals/`: 20 evaluation cases (5 written by the project owner) and the metrics, tested offline. `scripts/run_evals.py` runs them against the live providers and writes [`docs/EVALS.md`](docs/EVALS.md).
+- `mcp_server/`: an **MCP** server (official `mcp` SDK, stdio) that exposes the same three tools to any MCP client, such as Claude Code.
 - `config.py` (settings from environment variables) and `wiring.py` (builds the price model, the tools, the chat models and the agent).
 - CI on Python 3.11 and 3.12: `ruff`, `import-linter` (architecture rules) and `pytest`.
 
@@ -65,6 +66,31 @@ uv run --env-file .env python scripts/ask.py --chat
 
 If your `.env` was copied before phase 4, it may still say `DEFAULT_PROVIDER=nvidia_nim`: your `.env` wins over the code defaults.
 
+## MCP server
+
+The same three tools are also exposed as an **MCP (Model Context Protocol) server**, so any MCP client (Claude Code, an IDE) can use them. It is built with `MCPServer` (formerly FastMCP) from the official `mcp` Python SDK, speaks **stdio** (the client launches it as a subprocess) and runs the same tool code as the agent: only the wrapper changes. It needs **no LLM keys**: the client brings its own LLM.
+
+| Tool | What it returns |
+|---|---|
+| `estimate_price` | Estimated price, min-max range, currency and a data note |
+| `search_similar_listings` | Closest listings, number of matches and their median price |
+| `search_docs` | Document fragments with `title`, `document_id` and `section` to cite, or `found: false` |
+
+Results come as structured JSON with a published output schema; tool failures come back with `isError: true` and the project's `error_code`. All three tools are annotated read-only.
+
+**Through MCP, citations and "I don't know" depend on the client.** In the agent, the code appends the sources and answers "I don't know" itself. Over MCP, the client's LLM writes the answer: the server sends it the data to do so (sources, `found: false` with a note) and short instructions when it connects.
+
+After downloading the data, training the baseline and building the index (see Setup):
+
+```bash
+uv run python scripts/check_mcp_server.py   # starts the real server over stdio and calls each tool, no LLM
+claude mcp add --scope local autoprice -e HF_HUB_OFFLINE=1 -- uv --directory <path-to-repo> run python -m autoprice_copilot.mcp_server
+```
+
+Then open Claude Code, check `/mcp` and ask, for example, "¿Cuánto vale un Toyota Camry 2018 automático con 80,000 km?". `--scope local` keeps the configuration in your user settings, not in the repository. The server takes about 30 s to start (it loads PyTorch, the embedding model and Chroma), so wait until `/mcp` shows it connected. **Known limitation:** Claude Code waits at most 30 s for an MCP server to connect, and this server needed 24-27 s in the live test. 2 of the 6 one-shot runs (`claude -p`) hit that limit, and both were the comparison question ("Muéstrame autos parecidos a un Honda Civic 2019 manual.", the first run and its repetition; the timeout depends on startup time, not on the question): Claude had no tools and answered from its own knowledge, without listings. The other 4 runs used the tools, cited the documents, said "I don't know" when the documents had nothing and kept prices in USD. (#7)
+
+**Known issue:** `search_similar_listings` matches models by whole words, so "CX-5" also finds "CX-30 2.5 ..." listings (the "5" comes from "2.5"), and those listings enter the median price. The matching comes from phase 2 and is pending a fix. (#6)
+
 ## Evaluation: NVIDIA NIM vs Gemini
 
 ```bash
@@ -96,6 +122,7 @@ Same 20 cases, same prompt, temperature set to 0 and 3 repetitions per provider,
 | Embeddings `intfloat/multilingual-e5-small` + ChromaDB | **Live** (local): index of the real documents and threshold calibration with 20 questions |
 | Tools, citations, LangGraph agent, memory, retries and fallback, provider factory, evaluation metrics | Automated tests with fake chat models (that can also fail on purpose), a fake `sleep` and fake SDK classes (no network, no keys) |
 | Chroma adapter in tests | Real ChromaDB in a temporary folder with fake embeddings (no model download) |
+| MCP server | **Live with Claude Code as client** (5 questions, 2026-11-26) and with `scripts/check_mcp_server.py` over stdio on the real data. Automated tests use the real MCP client, in memory and over a stdio subprocess, with test doubles behind the tools. The evaluation metrics above are the agent's, not MCP's |
 
 - **Why Nemotron and not DeepSeek:** NVIDIA removed the free DeepSeek endpoint. The model is just `NVIDIA_MODEL_ID`, so switching back needs no code change.
 - **Why Gemini 3.5 Flash-Lite:** `gemini-3.8-flash` was returning 503 "high demand" on the test day. Flash-Lite is free, stable and supports function calling. Google's pricing page lists `gemini-3.8-flash` paid prices "through December 31, 2026"; check the free tier again after that date.

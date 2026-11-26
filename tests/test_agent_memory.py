@@ -21,6 +21,7 @@ from autoprice_copilot.schema import CarListing
 from autoprice_copilot.tools.langchain_tools import build_langchain_tools
 from autoprice_copilot.tools.models import ESTIMATE_PRICE_TOOL_NAME as ESTIMATE
 from autoprice_copilot.tools.models import SEARCH_DOCS_TOOL_NAME as DOCS
+from autoprice_copilot.tools.toolbox import Toolbox
 
 CIVIC: dict[str, Any] = {
     "make": "Honda",
@@ -34,12 +35,14 @@ CIVIC: dict[str, Any] = {
 @pytest.fixture
 def tools(sample_listings: list[CarListing]) -> list[BaseTool]:
     return build_langchain_tools(
-        price_model=FakePriceModel(),
-        listings=sample_listings,
-        similar_listings_limit=3,
-        similar_listings_year_window=2,
-        retriever=FakeRetriever([retrieved_chunk(0.9)]),
-        docs_min_score=0.8,
+        Toolbox(
+            price_model=FakePriceModel(),
+            listings=sample_listings,
+            similar_listings_limit=3,
+            similar_listings_year_window=2,
+            retriever=FakeRetriever([retrieved_chunk(0.9)]),
+            docs_min_score=0.8,
+        )
     )
 
 

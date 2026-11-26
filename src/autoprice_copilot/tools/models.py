@@ -25,6 +25,24 @@ ESTIMATE_PRICE_TOOL_NAME = "estimate_price"
 SEARCH_SIMILAR_LISTINGS_TOOL_NAME = "search_similar_listings"
 SEARCH_DOCS_TOOL_NAME = "search_docs"
 
+# Shared by the LangChain wrappers and the MCP server, so both clients read the same text.
+ESTIMATE_PRICE_DESCRIPTION = (
+    "Estimate the fair market price of a used car from its features. Returns the "
+    "estimated price, a min-max range, the currency and an optional data note. Use it "
+    "when the user asks how much a car is worth or what a fair price is."
+)
+SEARCH_SIMILAR_LISTINGS_DESCRIPTION = (
+    "Find real used-car listings similar to a car: same make and model, nearby model "
+    "years. Returns the closest listings with their asking prices, the total number of "
+    "matches and their median price. Use it to compare a car against the market."
+)
+SEARCH_DOCS_DESCRIPTION = (
+    "Search the assistant's documents about used cars: buying paperwork in Mexico "
+    "(REPUVE, invoices, ownership transfer, emissions checks), inspection, maintenance "
+    "and technical concepts. Returns relevant fragments with their source, or found=false "
+    "when the documents do not cover the question. Use it for technical or buying questions."
+)
+
 # agent/ and mcp_server/ import the type from here, not from rag/.
 DocumentSource: TypeAlias = RetrievedChunk
 
@@ -35,6 +53,13 @@ MILEAGE_DESCRIPTION = (
     "Mileage in kilometers. If the user gives miles, convert them (1 mile = 1.609 km)."
 )
 TRANSMISSION_DESCRIPTION = "Transmission: manual, automatic or other."
+FUEL_TYPE_DESCRIPTION = (
+    "Fuel type in English, lowercase, e.g. gasoline, diesel, hybrid. "
+    "Leave it out if the user did not say it."
+)
+OPTIONAL_MILEAGE_DESCRIPTION = f"{MILEAGE_DESCRIPTION} Optional: sorts by closeness."
+OPTIONAL_TRANSMISSION_DESCRIPTION = f"{TRANSMISSION_DESCRIPTION} Optional filter."
+QUERY_DESCRIPTION = "The user's question rewritten as a short search query, in Spanish."
 
 
 class ToolError(BaseModel):
@@ -66,11 +91,7 @@ class EstimatePriceInput(BaseModel):
     year: int = Field(description=YEAR_DESCRIPTION)
     mileage_km: int = Field(description=MILEAGE_DESCRIPTION)
     transmission: Transmission = Field(description=TRANSMISSION_DESCRIPTION)
-    fuel_type: str | None = Field(
-        default=None,
-        description="Fuel type in English, lowercase, e.g. gasoline, diesel, hybrid. "
-        "Leave it out if the user did not say it.",
-    )
+    fuel_type: str | None = Field(default=None, description=FUEL_TYPE_DESCRIPTION)
 
 
 class SimilarListingsInput(BaseModel):
@@ -79,11 +100,9 @@ class SimilarListingsInput(BaseModel):
     make: NonEmptyStr = Field(description=MAKE_DESCRIPTION)
     model: NonEmptyStr = Field(description=MODEL_DESCRIPTION)
     year: int = Field(ge=MIN_YEAR, description=YEAR_DESCRIPTION)
-    mileage_km: int | None = Field(
-        default=None, ge=0, description=f"{MILEAGE_DESCRIPTION} Optional: sorts by closeness."
-    )
+    mileage_km: int | None = Field(default=None, ge=0, description=OPTIONAL_MILEAGE_DESCRIPTION)
     transmission: Transmission | None = Field(
-        default=None, description=f"{TRANSMISSION_DESCRIPTION} Optional filter."
+        default=None, description=OPTIONAL_TRANSMISSION_DESCRIPTION
     )
 
 
@@ -107,9 +126,7 @@ class SimilarListingsResult(BaseModel):
 class SearchDocsInput(BaseModel):
     """Arguments of ``search_docs``."""
 
-    query: NonEmptyStr = Field(
-        description="The user's question rewritten as a short search query, in Spanish."
-    )
+    query: NonEmptyStr = Field(description=QUERY_DESCRIPTION)
 
 
 class SearchDocsResult(BaseModel):

@@ -34,3 +34,9 @@ def trained_baseline(sample_listings: list[CarListing]) -> BaselinePriceModel:
     """Baseline trained on the 30-row sample. It checks the contract, not the quality:
     with so few rows the trees barely split and estimates are close to a constant."""
     return BaselinePriceModel.train(sample_listings, dataset_revision="test-revision")
+
+
+@pytest.fixture
+def anyio_backend() -> str:
+    """Async tests (the MCP client) run on asyncio, through anyio's pytest plugin."""
+    return "asyncio"

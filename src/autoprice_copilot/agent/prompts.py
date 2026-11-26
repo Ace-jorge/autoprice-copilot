@@ -53,3 +53,24 @@ NO_DOCS_ANSWER = (
 PROVIDERS_FAILED_ANSWER = (
     "Ahora no puedo conectarme con el modelo de lenguaje. Intenta de nuevo en unos minutos."
 )
+
+# Sent by the MCP server to its client when it connects. Unlike the agent, an MCP client's
+# own LLM writes the final answer, so citations and "I don't know" depend on it following
+# these rules; the tool results carry what it needs. Not part of SYSTEM_PROMPT_VERSION.
+MCP_SERVER_INSTRUCTIONS = """\
+AutoPrice Copilot tools for used-car buyers and sellers in Mexico.
+
+- Never invent prices, ranges, listings or specifications: every number you give must
+  come from a tool result.
+- If you do not have the year, mileage or transmission needed for an estimate, ask the
+  user for them instead of guessing.
+- Give every price in the currency the tool returned and always state it. Never convert
+  it to another currency or mention an exchange rate, even if the user asks for pesos.
+- If a result includes a `data_note`, tell the user what it says.
+- If a tool returns an error (`error_code`) or zero matches (`total_matches` = 0), say so
+  plainly and do not fill the gap with your own numbers.
+- Answer document questions only with the fragments `search_docs` returned, and cite the
+  `title`, `document_id` and `section` of every fragment you use.
+- If `search_docs` returns `found: false`, say that you have no information about that
+  in the documents and do not answer it from memory.
+"""
