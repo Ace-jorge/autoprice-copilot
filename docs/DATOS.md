@@ -1,88 +1,88 @@
-# Datos y modelo de precio
+# Data and price model
 
-> Documento de la fase 1. Se actualiza cuando cambia la fuente de datos o se reentrena el modelo.
+> Phase 1 document. It is updated when the data source changes or the model is retrained.
 
-## Dataset de anuncios
+## Listings dataset
 
-| Dato | Valor |
+| Item | Value |
 |---|---|
 | Dataset | `vumichien/kagglex-cohort4` |
 | URL | https://huggingface.co/datasets/vumichien/kagglex-cohort4 |
-| Revisión fijada (commit) | `03b105ba360d73ae648c78bea7a817ae70b84e70` (2024-06-18, "Upload valid.csv"; era el último commit al 2026-11-23) |
-| Licencia | `apache-2.0`, **tal como la declara la ficha** del dataset |
-| Particiones | `train`: 43,418 filas · `validation`: 10,855 filas · total 54,273 |
-| Filas mapeadas a `CarListing` | `train`: 43,418 · `validation`: 10,855 (0 descartadas) |
-| Moneda | `USD` (supuesto, ver abajo) |
-| Descarga | `uv run python scripts/download_data.py` → `data/listings/{train,validation}.parquet` (fuera de git) |
+| Pinned revision (commit) | `03b105ba360d73ae648c78bea7a817ae70b84e70` (2024-06-18, "Upload valid.csv"; it was the latest commit on 2026-11-23) |
+| License | `apache-2.0`, **as declared on the dataset card** |
+| Splits | `train`: 43,418 rows · `validation`: 10,855 rows · total 54,273 |
+| Rows mapped to `CarListing` | `train`: 43,418 · `validation`: 10,855 (0 discarded) |
+| Currency | `USD` (assumption, see below) |
+| Download | `uv run python scripts/download_data.py` → `data/listings/{train,validation}.parquet` (not in git) |
 
-### Origen (con honestidad)
+### Origin (honestly)
 
-- **La ficha no documenta el origen**: su README está vacío. Solo declara la licencia.
-- **Hipótesis, no verificada:** por el nombre ("KaggleX cohort 4") y las columnas, probablemente son los datos de una competencia de Kaggle (KaggleX Skill Assessment Challenge) sobre precios de autos usados en EE.UU. Esas competencias suelen usar datos **sintéticos** generados a partir de un dataset real más pequeño, así que estos datos **podrían ser sintéticos**.
-- No hay datos de México ni de LatAm. Se usan **datos de EE.UU. como proxy; el esquema está listo para datos mexicanos de AutoPrice Radar**. No se convierten precios a pesos ni se inventan ciudades.
+- **The dataset card does not document the origin**: its README is empty. It only declares the license.
+- **Hypothesis, not verified:** judging by the name ("KaggleX cohort 4") and the columns, it is probably data from a Kaggle competition (KaggleX Skill Assessment Challenge) about used-car prices in the US. Those competitions often use **synthetic** data generated from a smaller real dataset, so this data **could be synthetic**.
+- There is no data from Mexico or LatAm. **US data is used as a proxy; the schema is ready for Mexican data from AutoPrice Radar**. Prices are not converted to pesos and no cities are invented.
 
-### Supuestos (la ficha no los declara)
+### Assumptions (the card does not declare them)
 
-| Supuesto | Por qué |
+| Assumption | Why |
 |---|---|
-| Los precios (`target`) están en **USD** | Los anuncios son de EE.UU.: marcas, rangos de precio y textos como "None reported" |
-| `milage` está en **millas** | Mismo motivo. Se convierte a km con `round(millas × 1.609344)` |
+| Prices (`target`) are in **USD** | The listings are from the US: brands, price ranges and texts such as "None reported" |
+| `milage` is in **miles** | Same reason. It is converted to km with `round(miles × 1.609344)` |
 
-### Tipos reales de las columnas crudas
+### Actual types of the raw columns
 
-Observados con `datasets` en la revisión fijada. Las dos particiones tienen las mismas 13 columnas y los mismos tipos.
+Observed with `datasets` on the pinned revision. Both splits have the same 13 columns and the same types.
 
-| Columna | Tipo | Notas |
+| Column | Type | Notes |
 |---|---|---|
 | `id` | int64 | |
-| `brand` | string | 53 marcas en `train` |
-| `model` | string | 1,803 valores en `train`; incluye la versión ("Highlander SE") |
-| `model_year` | int64 | entero en el 100 % de las filas |
-| `milage` | int64 | entero en el 100 % de las filas (sin textos como "51,000 mi.") |
-| `fuel_type` | string | incluye `–` (guion largo) y `not supported` como "sin dato" |
+| `brand` | string | 53 brands in `train` |
+| `model` | string | 1,803 values in `train`; includes the version ("Highlander SE") |
+| `model_year` | int64 | integer in 100 % of the rows |
+| `milage` | int64 | integer in 100 % of the rows (no texts such as "51,000 mi.") |
+| `fuel_type` | string | includes `–` (em dash) and `not supported` as "no data" |
 | `engine` | string | |
-| `transmission` | string | 46 valores de texto libre |
+| `transmission` | string | 46 free-text values |
 | `ext_col`, `int_col` | string | |
 | `accident`, `clean_title` | string | |
-| `target` | int64 | el precio; entero en el 100 % de las filas. Mín. 2,000, mediana 28,000, máx. 2,954,083 (`train`) |
+| `target` | int64 | the price; integer in 100 % of the rows. Min 2,000, median 28,000, max 2,954,083 (`train`) |
 
-## Mapeo a `CarListing`
+## Mapping to `CarListing`
 
-El código está en `src/autoprice_copilot/data/kagglex_cohort4.py`.
+The code is in `src/autoprice_copilot/data/kagglex_cohort4.py`.
 
-| Columna cruda | Campo | Regla |
+| Raw column | Field | Rule |
 |---|---|---|
-| `brand` | `make` | tal cual (el esquema quita espacios) |
-| `model` | `model` | tal cual, con la versión incluida; no se separa porque requeriría reglas frágiles |
+| `brand` | `make` | as is (the schema strips whitespace) |
+| `model` | `model` | as is, with the version included; it is not split because that would require fragile rules |
 | — | `version` | `None` |
-| `model_year` | `year` | entero |
-| `milage` | `mileage_km` | `round(millas × 1.609344)` |
-| `transmission` | `transmission` | tabla de abajo |
-| `fuel_type` | `fuel_type` | minúsculas; `–`, `-`, `not supported` o vacío → `None` |
-| — | `city`, `cosmetic_condition` | `None` (no se inventan) |
-| `target` | `price` | número |
+| `model_year` | `year` | integer |
+| `milage` | `mileage_km` | `round(miles × 1.609344)` |
+| `transmission` | `transmission` | table below |
+| `fuel_type` | `fuel_type` | lowercase; `–`, `-`, `not supported` or empty → `None` |
+| — | `city`, `cosmetic_condition` | `None` (not invented) |
+| `target` | `price` | number |
 | — | `currency` | `"USD"` |
 | — | `source` | `"vumichien/kagglex-cohort4"` |
 
-**Columnas descartadas:** `id`, `engine`, `ext_col`, `int_col`, `accident` y `clean_title`. El esquema compartido con Radar no tiene esos campos. `accident` y `clean_title` probablemente influyen en el precio; usarlos requeriría cambiar el esquema en `docs/PROYECTO.md`, que es decisión del dueño del proyecto.
+**Discarded columns:** `id`, `engine`, `ext_col`, `int_col`, `accident` and `clean_title`. The schema shared with Radar does not have those fields. `accident` and `clean_title` probably influence the price; using them would require changing the schema in `docs/PROYECTO.md`, which is the project owner's decision.
 
-**Filas inválidas:** cada fila se valida con `CarListing`. Si falla (por ejemplo, precio 0 o kilometraje vacío), se descarta, se cuenta y se registra el motivo en el log. Nunca se ajusta un valor para que pase. Si se descarta más del 5 %, la descarga se detiene porque eso indica un mapeo roto. En la revisión fijada no se descartó ninguna fila.
+**Invalid rows:** each row is validated with `CarListing`. If it fails (for example, price 0 or empty mileage), it is discarded, counted and the reason is logged. A value is never adjusted so that it passes. If more than 5 % are discarded, the download stops because that indicates a broken mapping. On the pinned revision no row was discarded.
 
-**Atípicos:** no se filtran. Hay precios de hasta 2.95 M USD. El modelo trabaja con el logaritmo del precio, lo que reduce su efecto sin borrar datos.
+**Outliers:** they are not filtered. There are prices of up to 2.95 M USD. The model works with the logarithm of the price, which reduces their effect without deleting data.
 
-### Transmisión
+### Transmission
 
-Regla, con palabras completas y sin distinguir mayúsculas:
+Rule, with whole words and case-insensitive:
 
-- **Marcas de automática:** `A/T`, `At`, `automatic`, `CVT`, `DCT`.
-- **Marcas de manual:** `M/T`, `Mt`, `manual`.
-- `automatic` o `manual` solo si aparecen marcas de **un** tipo. Si aparecen las dos, o ninguna, el valor es `other`.
+- **Automatic markers:** `A/T`, `At`, `automatic`, `CVT`, `DCT`.
+- **Manual markers:** `M/T`, `Mt`, `manual`.
+- `automatic` or `manual` only if markers of **one** type appear. If both appear, or neither, the value is `other`.
 
-Ningún valor real usa "at" como preposición: el único que contiene `At` como palabra es `6 Speed At/Mt`, que tiene las dos marcas y queda en `other`. `Transmission w/Dual Shift Mode` casi siempre es una automática con modo manual, pero el texto no lo dice, así que queda en `other` para no inventar datos.
+No real value uses "at" as a preposition: the only one that contains `At` as a word is `6 Speed At/Mt`, which has both markers and ends up as `other`. `Transmission w/Dual Shift Mode` is almost always an automatic with a manual mode, but the text does not say so, so it stays as `other` so as not to invent data.
 
-Valores crudos reales (`train` + `validation`):
+Actual raw values (`train` + `validation`):
 
-| Valor crudo | Normalizado | Filas |
+| Raw value | Normalized | Rows |
 |---|---|---|
 | `A/T` | `automatic` | 16,757 |
 | `8-Speed A/T` | `automatic` | 7,287 |
@@ -116,7 +116,7 @@ Valores crudos reales (`train` + `validation`):
 | `8-Speed Manual` | `manual` | 9 |
 | `4-Speed Automatic` | `automatic` | 8 |
 | `7-Speed` | `other` | 7 |
-| `–` (guion largo) | `other` | 7 |
+| `–` (em dash) | `other` | 7 |
 | `1-Speed Automatic` | `automatic` | 6 |
 | `6-Speed Electronically Controlled Automatic with O` | `automatic` | 6 |
 | `7-Speed DCT Automatic` | `automatic` | 6 |
@@ -133,102 +133,102 @@ Valores crudos reales (`train` + `validation`):
 
 **Total:** `automatic` 42,877 (79.0 %) · `other` 6,530 (12.0 %) · `manual` 4,866 (9.0 %).
 
-### Combustible
+### Fuel
 
-| Valor crudo | Normalizado | Filas (`train` + `validation`) |
+| Raw value | Normalized | Rows (`train` + `validation`) |
 |---|---|---|
 | `Gasoline` | `gasoline` | 49,439 |
 | `Hybrid` | `hybrid` | 1,766 |
 | `E85 Flex Fuel` | `e85 flex fuel` | 1,479 |
 | `Diesel` | `diesel` | 1,109 |
-| `–` (guion largo) | `None` | 294 |
+| `–` (em dash) | `None` | 294 |
 | `Plug-In Hybrid` | `plug-in hybrid` | 182 |
 | `not supported` | `None` | 4 |
 
-## Modelo de precio baseline
+## Baseline price model
 
-El código está en `src/autoprice_copilot/pricing/baseline.py`.
+The code is in `src/autoprice_copilot/pricing/baseline.py`.
 
-| Dato | Valor |
+| Item | Value |
 |---|---|
-| Algoritmo | `HistGradientBoostingRegressor` sobre `log(price)` (`TransformedTargetRegressor`) |
-| Variables | categóricas `make`, `model`, `transmission`, `fuel_type` (`OrdinalEncoder`, máximo 255 categorías por variable) y numéricas `year`, `mileage_km` |
-| Variables no usadas | `version`, `city` y `cosmetic_condition`: siempre `None` en este dataset |
-| Categorías de `model` | 1,803 valores en `train`; los 1,549 menos frecuentes se agrupan en una categoría "infrecuente" para respetar el límite de 255 |
-| Rango | cuantiles 10 y 90 de los residuos en logaritmo, medidos con predicciones fuera de muestra (validación cruzada de 5 particiones en `train`): `[-0.5262, 0.5207]`. El rango es aproximadamente `[0.59 × estimado, 1.68 × estimado]` |
-| Entrenamiento | `uv run python scripts/train_price_model.py` → `data/models/baseline_price_model.joblib` y `data/models/baseline_metrics.json` (fuera de git), ~20 s |
-| Versiones | scikit-learn 1.9.1, Python 3.12, dataset en la revisión fijada |
-| Moneda de las estimaciones | `USD`, la de los datos de entrenamiento |
+| Algorithm | `HistGradientBoostingRegressor` on `log(price)` (`TransformedTargetRegressor`) |
+| Variables | categorical `make`, `model`, `transmission`, `fuel_type` (`OrdinalEncoder`, at most 255 categories per variable) and numeric `year`, `mileage_km` |
+| Unused variables | `version`, `city` and `cosmetic_condition`: always `None` in this dataset |
+| `model` categories | 1,803 values in `train`; the 1,549 least frequent are grouped into an "infrequent" category to respect the 255 limit |
+| Range | quantiles 10 and 90 of the log residuals, measured with out-of-sample predictions (5-fold cross-validation on `train`): `[-0.5262, 0.5207]`. The range is approximately `[0.59 × estimate, 1.68 × estimate]` |
+| Training | `uv run python scripts/train_price_model.py` → `data/models/baseline_price_model.joblib` and `data/models/baseline_metrics.json` (not in git), ~20 s |
+| Versions | scikit-learn 1.9.1, Python 3.12, dataset at the pinned revision |
+| Currency of the estimates | `USD`, that of the training data |
 
-### Métricas (partición `validation`, 10,855 anuncios, en USD)
+### Metrics (`validation` split, 10,855 listings, in USD)
 
-| Métrica | Valor |
+| Metric | Value |
 |---|---|
-| **MAE** del baseline | **14,863** |
-| MAE de la mediana (referencia: siempre predice la mediana de `train`) | 23,084 |
+| **MAE** of the baseline | **14,863** |
+| MAE of the median (reference: always predicts the `train` median) | 23,084 |
 | **R²** | **0.120** |
-| Cobertura del rango (precios reales dentro de `[mínimo, máximo]`) | 79.6 % (objetivo: ~80 %) |
+| Range coverage (actual prices inside `[minimum, maximum]`) | 79.6 % (target: ~80 %) |
 
-**Cómo leerlas:**
+**How to read them:**
 
-- El modelo **sí aprende**: su error medio es 36 % menor que el de predecir siempre la mediana.
-- El **rango está bien calibrado**: dice "80 %" y en datos que no vio cubre el 79.6 %.
-- El **R² es bajo** por los atípicos. Diagnóstico hecho una sola vez (no forma parte del código):
-  - El 1 % más caro de `validation` (más de 210,000 USD, con un máximo de 2.95 M) genera el **89 % del error cuadrático**.
-  - Sin ese 1 %, el R² sube a 0.48 y el MAE baja a 11,362.
-  - Medido sobre el logaritmo del precio (error relativo, que es lo que el modelo optimiza), el R² es 0.63.
-  - La mediana del error absoluto es 5,981 USD.
-- Con el logaritmo, el modelo estima un precio "típico" (cercano a la mediana), no el promedio. Por eso le cuesta con los autos de lujo raros.
-- **Lo que podría mejorarlo** (fuera del alcance de la fase 1): `accident` y `clean_title` (requieren cambiar el esquema), separar la versión del modelo, filtrar atípicos o ajustar hiperparámetros.
+- The model **does learn**: its mean error is 36 % lower than always predicting the median.
+- The **range is well calibrated**: it says "80 %" and on data it did not see it covers 79.6 %.
+- **R² is low** because of the outliers. Diagnosis done once (not part of the code):
+  - The most expensive 1 % of `validation` (over 210,000 USD, with a maximum of 2.95 M) generates **89 % of the squared error**.
+  - Without that 1 %, R² rises to 0.48 and MAE drops to 11,362.
+  - Measured on the logarithm of the price (relative error, which is what the model optimizes), R² is 0.63.
+  - The median absolute error is 5,981 USD.
+- With the logarithm, the model estimates a "typical" price (close to the median), not the mean. That is why it struggles with rare luxury cars.
+- **What could improve it** (outside the scope of phase 1): `accident` and `clean_title` (require changing the schema), splitting the version from the model, filtering outliers or tuning hyperparameters.
 
-### Seguridad del archivo del modelo
+### Security of the model file
 
-`joblib` guarda con `pickle`, y **cargar un pickle puede ejecutar código**. Solo se carga el archivo que genera `scripts/train_price_model.py` en la máquina propia, dentro de `data/models/` (fuera de git). Nunca se carga un `.joblib` descargado de internet. Al cargar, el código revisa que el contenido tenga la forma esperada y, si no, lanza `PriceModelNotAvailableError`.
+`joblib` saves with `pickle`, and **loading a pickle can execute code**. Only the file generated by `scripts/train_price_model.py` on your own machine is loaded, inside `data/models/` (not in git). A `.joblib` downloaded from the internet is never loaded. When loading, the code checks that the content has the expected shape and, if not, raises `PriceModelNotAvailableError`.
 
-## Documentos del RAG
+## RAG documents
 
-> Documento de la fase 3. Se actualiza cuando cambian los documentos, el modelo de embeddings o el umbral.
+> Phase 3 document. It is updated when the documents, the embedding model or the threshold change.
 
-| Dato | Valor |
+| Item | Value |
 |---|---|
-| Origen | **Elaboración propia** (`data_docs/`, en git). No se encontró en Hugging Face un dataset de reseñas o fichas de autos con una licencia confiable (ver `docs/flujo/fase-3/01-plan.md`) |
-| Idioma | Español |
-| Documentos | 27 archivos Markdown: trámites de compra en México, inspección y mecánica, conceptos técnicos, precio y guías por tipo de auto |
-| Fragmentos | 143 (por secciones `## ` y párrafos, máximo `RAG_CHUNK_MAX_CHARS` = 1000 caracteres) |
-| Reglas de redacción | Sin cifras (costos, plazos, multas, porcentajes, vigencias), sin artículos de ley, sin nombres de normas, sin URLs y sin fichas de modelos concretos. Cada archivo termina con una nota de elaboración propia después de una línea `---`, que **no** se indexa |
-| Modelo de embeddings | `intfloat/multilingual-e5-small`, licencia **MIT**, revisión fijada `614241f622f53c4eeff9890bdc4f31cfecc418b3`, 384 dimensiones, prefijos `query: ` y `passage: `, vectores normalizados |
-| Base vectorial | ChromaDB 1.5.9 en disco (`data/chroma/`, fuera de git, ~1.2 MB), métrica coseno, telemetría apagada |
-| Construcción | `uv run python scripts/build_index.py`: ~4 s con el modelo ya descargado |
-| Umbral `RAG_MIN_SCORE` | **0.85** |
+| Origin | **Self-authored** (`data_docs/`, in git). No dataset of car reviews or technical sheets with a reliable license was found on Hugging Face (see `docs/flujo/fase-3/01-plan.md`) |
+| Language | Spanish |
+| Documents | 27 Markdown files: car-buying procedures in Mexico, inspection and mechanics, technical concepts, price and guides by car type |
+| Chunks | 143 (by `## ` sections and paragraphs, at most `RAG_CHUNK_MAX_CHARS` = 1000 characters) |
+| Writing rules | No figures (costs, deadlines, fines, percentages, validity periods), no law articles, no names of regulations, no URLs and no sheets for specific models. Each file ends with a self-authored note after a `---` line, which is **not** indexed |
+| Embedding model | `intfloat/multilingual-e5-small`, **MIT** license, pinned revision `614241f622f53c4eeff9890bdc4f31cfecc418b3`, 384 dimensions, prefixes `query: ` and `passage: `, normalized vectors |
+| Vector database | ChromaDB 1.5.9 on disk (`data/chroma/`, not in git, ~1.2 MB), cosine metric, telemetry off |
+| Build | `uv run python scripts/build_index.py`: ~4 s with the model already downloaded |
+| `RAG_MIN_SCORE` threshold | **0.85** |
 
-### Calibración del umbral
+### Threshold calibration
 
-`uv run python scripts/check_retrieval.py` (2026-11-25, después de corregir 4 frases de los documentos en la ronda 2): mejor puntuación de 12 preguntas que los documentos **sí** cubren y 8 que **no** cubren (fichas de modelos y temas ajenos).
+`uv run python scripts/check_retrieval.py` (2026-11-25, after fixing 4 sentences in the documents in round 2): best score for 12 questions that the documents **do** cover and 8 that they **do not** cover (model sheets and unrelated topics). The questions are in Spanish because that is the language of the users and of the documents.
 
-| # | Pregunta | Grupo | Mejor puntuación | Mejor fragmento | Pasa |
+| # | Question | Group | Best score | Best chunk | Passes |
 |---|---|---|---|---|---|
-| 1 | ¿Qué debo revisar en el REPUVE antes de comprar un auto usado? | con respuesta | 0.913 | repuve-consulta:0 | sí |
-| 2 | ¿Qué documentos debe tener un auto seminuevo? | con respuesta | 0.936 | documentos-seminuevo:5 | sí |
-| 3 | ¿Qué es un endoso en la factura de un auto? | con respuesta | 0.928 | factura-y-refacturacion:2 | sí |
-| 4 | ¿Cómo sé si un auto estuvo inundado? | con respuesta | 0.888 | senales-choque-inundacion:2 | sí |
-| 5 | ¿Cómo detecto si le bajaron el kilometraje a un auto? | con respuesta | 0.906 | kilometraje-alterado:0 | sí |
-| 6 | ¿Qué diferencia hay entre una transmisión CVT y una automática? | con respuesta | 0.898 | tipos-de-transmision:0 | sí |
-| 7 | ¿Qué significa que las llantas se gasten de un solo lado? | con respuesta | 0.871 | llantas:0 | sí |
-| 8 | ¿Para qué sirve un escáner OBD-II al comprar un auto? | con respuesta | 0.922 | escaner-obd2:0 | sí |
-| 9 | ¿Cómo pago de forma segura al comprarle un auto a un particular? | con respuesta | 0.893 | pagos-seguros-y-fraudes:2 | sí |
-| 10 | ¿Qué debe incluir un contrato de compraventa de un auto? | con respuesta | 0.915 | contrato-compraventa:1 | sí |
-| 11 | ¿Qué es la tracción integral? | con respuesta | 0.885 | tipos-de-traccion:0 | sí |
-| 12 | ¿Qué reviso en una pickup usada que se usó para trabajo? | con respuesta | 0.913 | guia-pickup:0 | sí |
-| 13 | ¿Cuántos caballos de fuerza tiene un Lamborghini Countach 1985? | sin respuesta | 0.783 | tipos-de-transmision:0 | no |
-| 14 | ¿Cuántos kilómetros por litro rinde un Nissan Versa 2020? | sin respuesta | 0.821 | mantenimiento-preventivo:1 | no |
-| 15 | ¿De cuántos litros es el tanque de una Toyota Hilux? | sin respuesta | 0.811 | mantenimiento-preventivo:1 | no |
-| 16 | ¿Qué motor trae el Ford Mustang 1967? | sin respuesta | 0.799 | tipos-de-transmision:4 | no |
-| 17 | ¿Cuál es la capital de Francia? | sin respuesta | 0.747 | pagos-seguros-y-fraudes:1 | no |
-| 18 | ¿Quién ganó el mundial de futbol de 2010? | sin respuesta | 0.708 | documentos-seminuevo:1 | no |
-| 19 | Dame una receta de enchiladas verdes. | sin respuesta | 0.824 | prueba-de-manejo:5 | no |
-| 20 | ¿Cómo instalo Python en Windows? | sin respuesta | 0.784 | escaner-obd2:2 | no |
+| 1 | ¿Qué debo revisar en el REPUVE antes de comprar un auto usado? | with answer | 0.913 | repuve-consulta:0 | yes |
+| 2 | ¿Qué documentos debe tener un auto seminuevo? | with answer | 0.936 | documentos-seminuevo:5 | yes |
+| 3 | ¿Qué es un endoso en la factura de un auto? | with answer | 0.928 | factura-y-refacturacion:2 | yes |
+| 4 | ¿Cómo sé si un auto estuvo inundado? | with answer | 0.888 | senales-choque-inundacion:2 | yes |
+| 5 | ¿Cómo detecto si le bajaron el kilometraje a un auto? | with answer | 0.906 | kilometraje-alterado:0 | yes |
+| 6 | ¿Qué diferencia hay entre una transmisión CVT y una automática? | with answer | 0.898 | tipos-de-transmision:0 | yes |
+| 7 | ¿Qué significa que las llantas se gasten de un solo lado? | with answer | 0.871 | llantas:0 | yes |
+| 8 | ¿Para qué sirve un escáner OBD-II al comprar un auto? | with answer | 0.922 | escaner-obd2:0 | yes |
+| 9 | ¿Cómo pago de forma segura al comprarle un auto a un particular? | with answer | 0.893 | pagos-seguros-y-fraudes:2 | yes |
+| 10 | ¿Qué debe incluir un contrato de compraventa de un auto? | with answer | 0.915 | contrato-compraventa:1 | yes |
+| 11 | ¿Qué es la tracción integral? | with answer | 0.885 | tipos-de-traccion:0 | yes |
+| 12 | ¿Qué reviso en una pickup usada que se usó para trabajo? | with answer | 0.913 | guia-pickup:0 | yes |
+| 13 | ¿Cuántos caballos de fuerza tiene un Lamborghini Countach 1985? | without answer | 0.783 | tipos-de-transmision:0 | no |
+| 14 | ¿Cuántos kilómetros por litro rinde un Nissan Versa 2020? | without answer | 0.821 | mantenimiento-preventivo:1 | no |
+| 15 | ¿De cuántos litros es el tanque de una Toyota Hilux? | without answer | 0.811 | mantenimiento-preventivo:1 | no |
+| 16 | ¿Qué motor trae el Ford Mustang 1967? | without answer | 0.799 | tipos-de-transmision:4 | no |
+| 17 | ¿Cuál es la capital de Francia? | without answer | 0.747 | pagos-seguros-y-fraudes:1 | no |
+| 18 | ¿Quién ganó el mundial de futbol de 2010? | without answer | 0.708 | documentos-seminuevo:1 | no |
+| 19 | Dame una receta de enchiladas verdes. | without answer | 0.824 | prueba-de-manejo:5 | no |
+| 20 | ¿Cómo instalo Python en Windows? | without answer | 0.784 | escaner-obd2:2 | no |
 
-- **Con respuesta:** de 0.871 a 0.936. **Sin respuesta:** de 0.708 a 0.824. Los grupos no se enciman.
-- El punto medio exacto del hueco es 0.848 (el script lo redondea a 3 decimales desde la ronda 2). Se dejó **0.85**, que también queda dentro del hueco: deja el mismo margen hacia los dos lados en vez de pegarse a la pregunta con respuesta más baja (0.871), que dejaría sin margen a una pregunta parecida.
-- **Margen estrecho:** 0.026 sobre la pregunta sin respuesta más alta ("receta de enchiladas", 0.824) y 0.021 bajo la pregunta con respuesta más baja (desgaste de llantas, 0.871). Con 20 preguntas la calibración es indicativa, no estadística; la evaluación de la fase 4 la pone a prueba con más casos.
-- Las preguntas de fichas técnicas ("¿cuántos km por litro rinde un Versa 2020?", 0.821) quedan cerca del umbral porque los documentos sí hablan de consumo y mantenimiento en general. Son el caso más difícil para el "no sé".
+- **With answer:** from 0.871 to 0.936. **Without answer:** from 0.708 to 0.824. The groups do not overlap.
+- The exact midpoint of the gap is 0.848 (the script rounds it to 3 decimals since round 2). **0.85** was kept, which also falls inside the gap: it leaves the same margin on both sides instead of hugging the lowest question with an answer (0.871), which would leave no margin for a similar question.
+- **Narrow margin:** 0.026 above the highest question without an answer ("enchilada recipe", 0.824) and 0.021 below the lowest question with an answer (uneven tire wear, 0.871). With 20 questions the calibration is indicative, not statistical; the phase 4 evaluation tests it with more cases.
+- The technical-sheet questions ("how many km per liter does a 2020 Versa get?", 0.821) fall close to the threshold because the documents do talk about consumption and maintenance in general. They are the hardest case for "I don't know".
