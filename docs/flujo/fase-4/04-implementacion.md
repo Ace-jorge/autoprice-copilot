@@ -172,3 +172,114 @@ Pruebas: 239 → **346**. Salieron las 17 de `test_agent_tool_calling.py` (migra
 3. **NVIDIA declinó de más con la regla de "fuera de dominio"** (seguro de responsabilidad civil y velocidad máxima). Por la instrucción de no ajustar el prompt después de medir, queda como recomendación en `docs/EVALS.md`.
 4. **Calidad del español:** las calificaciones de `docs/EVALS.md` son **propuestas mías**; falta que el usuario las confirme o las cambie (duda 2b). No entran en la regla de decisión.
 5. **Gemini como proveedor por defecto** cambia el comportamiento de `ask.py` sin `--provider` para quien ya tenía `DEFAULT_PROVIDER=nvidia_nim` en su `.env`: ese `.env` sigue mandando. Lo dice el README.
+
+
+---
+
+## Ronda 2 (correcciones de `06-veredicto.md`, ronda 1)
+
+`05-revision-codigo-antigravity.md` y `06-veredicto.md` (ronda 1) entraron al PR sin modificar en `docs: add phase 4 code review and verdict (round 1)`.
+
+### Instrucciones 1 y 2: los dos bugs
+
+| # | Arreglo | Pruebas de regresión |
+|---|---|---|
+| 1 | `agent/graph.py`: `_run_tool_call` busca la herramienta con `call["name"].strip()`. El `ToolMessage` conserva el nombre original. `ToolCallRecord` guarda el nombre tal como lo mandó el LLM, y `evals/scoring.py` (`tool_set`) compara con `.strip()`. | `test_tool_name_with_spaces_runs_the_tool`, `test_unknown_name_after_removing_spaces_is_still_unknown`, `test_tool_names_with_spaces_count_as_the_tool` |
+| 1 (extra) | Hay otros dos lugares que comparan el nombre y con espacios fallarían igual: `_is_docs_not_found` (el "no sé" del código) y `citations.collect_sources`. Sin el cambio, un `" search_docs"` se habría ejecutado, pero sin citar sus fuentes y sin el "no sé" del código. Los dos comparan ahora con `.strip()`. No estaba en la lista; es la misma corrección aplicada a los otros dos lugares donde se compara el nombre. | `test_docs_search_with_spaced_name_is_cited_and_can_answer_no_docs` |
+| 2 | `tools/listings.py`: `_tokens` quita los acentos (`unicodedata.normalize("NFKD")` y descarta los caracteres combinantes) antes del regex, igual para la petición y para los anuncios. | `test_accents_do_not_change_the_match` (3 casos: "Huracán" → "Huracan", "Huracan" → "Huracán" y "F-150" → "F 150") |
+
+### Instrucción 3: "Respeta la moneda" sin turnos vacíos
+
+`score_turn` solo calcula `currency_ok` si `status` está en `ANSWERED_STATUSES = {"answered", "no_docs"}`. Los demás cuentan en `currency_unanswered`, que el reporte muestra en la fila "Moneda: turnos sin respuesta (fuera)". Prueba: `test_unanswered_currency_turns_stay_out_of_the_currency_rate`. Está documentado en `docs/EVALS.md` como corrección del medidor.
+
+### Instrucción 4: corrida 1 archivada
+
+`git mv` de los tres JSONL a `evals/results/run-1/`, con un `README.md` (corrida, commit `54d99af`, por qué se repitió). `--report` ya no los lee.
+
+### Instrucción 5: corrida 2
+
+- **Primer intento fallido, sin consecuencias.** `run_evals.py` no arrancó: el `.env` local sigue diciendo `DEFAULT_PROVIDER=nvidia_nim` y no define `FALLBACK_PROVIDER`, así que el nuevo valor por defecto del respaldo (`nvidia_nim`) chocaba con él. El validador lo detectó bien (`FALLBACK_PROVIDER cannot be the same as DEFAULT_PROVIDER ('nvidia_nim')…`). No leí ni modifiqué el `.env`. Relancé con `FALLBACK_PROVIDER=none` en la línea de comandos: en las evals no cambia nada, porque cada proveedor corre solo (`providers=[X]`). Esto **corrige el riesgo 5 de la ronda 1**: un `.env` viejo no "sigue mandando" en silencio, sino que falla al arrancar con un mensaje que dice qué hacer. El usuario tiene que actualizar su `.env`.
+- **Comando:** `FALLBACK_PROVIDER=none uv run --env-file .env python scripts/run_evals.py --providers nvidia_nim,gemini --repetitions 3 --pause 10`. Corrió el 2026-11-26 de 01:47 a 02:21 UTC.
+- **Resultado:** 60 + 60 registros, los 120 con `"system_prompt_version":"c261f27c47a9"` (verificado con `grep`), 0 turnos `providers_failed`, 0 incompletos y 0 errores 429. Gemini tuvo 4 errores 503 ("high demand"), los 4 resueltos al reintentar.
+- **Variante `thinking`:** se lanzó después y Claude Code la volvió a detener por falta de memoria en la computadora, en 38 de 60 turnos. Como pide la instrucción, **se quitó del reporte**: el JSONL parcial no está en `evals/results/` ni en git, y `docs/EVALS.md` lo explica.
+
+### Instrucción 6: `docs/EVALS.md` con la corrida 2
+
+| Métrica (corrida 2) | gemini | nvidia_nim |
+|---|---|---|
+| Herramienta correcta | 98 % (59/60) | 83 % (50/60) |
+| Argumentos válidos | 100 % (58/58) | 93 % (53/57) |
+| Argumentos esperados | 100 % (27/27) | 100 % (27/27) |
+| Cita cuando correspondía | 100 % (15/15) | 80 % (12/15) |
+| "No sé" correcto, automático → con 9 correcciones manuales | 95 % → 96.7 % (58/60) | 92 % → 95 % (57/60) |
+| Respeta la moneda (turnos respondidos) | 100 % (3/3), 0 fuera | 100 % (3/3), 0 fuera |
+| Consistencia | 90 % | 90 % |
+| Latencia p50 / p95 (s) | 5.93 / 10.30 | 3.64 / 10.14 |
+| Calidad para la regla (con correcciones) | **97.5 %** | **89.2 %** |
+
+- **Decisión: no cambia.** `DEFAULT_PROVIDER=gemini` y `FALLBACK_PROVIDER=nvidia_nim`. Ahora gana en el paso 1, por 8.3 puntos con las correcciones y 9.2 sin ellas, así que **las correcciones no cambian ni el ganador ni el paso**. No hubo que tocar `config.py`, `.env.example` ni las pruebas.
+- **Correcciones manuales: 9 turnos.** Son 6 "no sé" válidos que la heurística no reconoció ("no está relacionada", "no hay información disponible", "no puedo recomendar", "solo puedo asistirte") y 3 rechazos sin razón de NVIDIA que la heurística daba por buenos ("no puedo responder a esa pregunta" en `memoria-seguro-obligatorio`). Los conteos cuadran con las tablas: el reporte marca 8 turnos (6 corregidos y 2 bien calificados), y los 3 restantes salieron de revisar los turnos con la herramienta incorrecta. La lista de frases no cambió.
+- **Evidencia del arreglo 1 en vivo:** Gemini mandó `" estimate_price"` en **6 llamadas** (las 3 repeticiones de `precio-cx5-millas` y las 3 de `moneda-huracan-pesos`). Las 6 se ejecutaron y los 6 turnos terminaron en `answered`. **Del arreglo 2:** `comparacion-huracan-2020` encontró 16 anuncios en los 6 turnos.
+- Nuevas secciones: "Corrida 1 (antes de los arreglos)", con su tabla, sus dos bugs y la ruta del archivo. También se rehicieron "Ejemplos", "Limitaciones" y "Decisión" con la corrida 2.
+
+### Instrucción 7: español confirmado por el usuario
+
+Preparé las 10 respuestas (corrida 2, repetición 1, los mismos 5 casos) y mis calificaciones: Gemini 4.8 y NVIDIA 4.0 de promedio. El usuario respondió: **"Confirmo las calificaciones del español"**. `docs/EVALS.md` lo dice así.
+
+### Instrucciones 8 a 11: observaciones del revisor
+
+| # | Cambio | Prueba |
+|---|---|---|
+| 8 (R3) | `UNPARSED_ARGUMENTS_ERROR = "invalid JSON"` en `agent/graph.py`, usada en `_invalid_call_answer` y en `copilot.tool_call_records` (`parse_error=call.get("error") or UNPARSED_ARGUMENTS_ERROR`) | `test_invalid_call_without_error_text_gets_the_shared_reason` |
+| 9 (R1) | Fixture `autouse` `clean_env` con `SETTINGS_ENV_VARS` en `tests/test_providers.py` y `tests/test_evals_records.py` | Salida abajo |
+| 10 (R2) | `render_report` lanza `ReportError` si entre todas las columnas hay más de un `system_prompt_version` | `test_columns_never_compare_different_prompt_versions` |
+| 11 (O1) | `normalize` ya no agrega `" "` al final, y se quitó el `.strip()` que lo compensaba | `test_normalize_leaves_no_trailing_space` |
+| 11 (O2) | `build_agent`: `if providers is not None`, y `ValueError` con una lista vacía | `test_build_agent_with_an_empty_provider_list_fails` |
+| 11 (O3) | Docstring de `AgentState`: `attempts` crece dentro del turno y se reinicia en el siguiente; `status` y `discarded` los sobrescribe el nodo que los pone | — |
+
+Instrucción 9, en PowerShell:
+
+```text
+> $env:HF_HUB_OFFLINE = "1"; $env:DEFAULT_PROVIDER = "nvidia_nim"; uv run pytest tests/test_providers.py tests/test_evals_records.py -q
+....................                                                     [100%]
+20 passed in 5.24s
+> Remove-Item Env:DEFAULT_PROVIDER
+```
+
+### Instrucción 12: README
+
+Los resultados y la decisión salen de la corrida 2. Lo de Nemotron se dice con su conteo real ("en un caso, en las 3 repeticiones"). Se quitó la frase de que Gemini "no se recupera", porque ya no aplica, y se agregó una línea sobre los dos bugs de la corrida 1. También se quitó la limitación del acento, porque ya se arregló.
+
+### Instrucción 13: commits (sin reescribir el historial)
+
+```text
+docs: add phase 4 code review and verdict (round 1)
+fix(agent): run tools whose name comes with surrounding spaces
+fix(tools): match listings regardless of accents
+fix(evals): score spaced tool names, skip unanswered currency turns, one prompt per report
+fix(wiring): reject an empty provider list in build_agent
+test: isolate provider and record tests from settings in the shell
+chore(evals): archive run 1
+docs(evals): report run 2 after the tool-name and accent fixes
+docs(readme): report evaluation run 2 and the bugs run 1 found
+docs: add phase 4 round 2 corrections
+```
+
+### Resultados (ronda 2)
+
+```text
+> uv run ruff check .
+All checks passed!
+> uv run ruff format --check .
+72 files already formatted
+> uv run lint-imports
+Contracts: 17 kept, 0 broken.
+> HF_HUB_OFFLINE=1 uv run pytest
+358 passed
+```
+
+Pruebas: 346 → **358**. Sin secretos: `git grep -n -i -E "nvapi-|AIza|api_key" -- evals/results/` sigue sin devolver nada (código de salida 1).
+
+### Pendientes que siguen fuera de alcance
+
+Los del veredicto: la regla de "fuera de dominio" y una regla contra inventar el año (prompt), ampliar las frases de "no sé", completar la variante con razonamiento y la advertencia C3 de `estimate_price`. Están como recomendaciones en `docs/EVALS.md`.
