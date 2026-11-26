@@ -282,3 +282,133 @@ PR **#5** (`fase-5-mcp` → `main`). El CI de GitHub Actions corre `ruff check`,
 |---|---|---|
 | Python 3.11 | **2.05 s** | 386 passed in 20.71 s |
 | Python 3.12 | **1.39 s** | 386 passed in 16.03 s |
+
+## Ronda 2 (correcciones del veredicto, ronda 1)
+
+> Aplica `docs/flujo/fase-5/06-veredicto.md`, ronda 1 (CAMBIOS REQUERIDOS), instrucciones 1 a 7. La ronda 1 de este documento no se reescribió; **la sección "Corrección de la ronda 1" de abajo corrige un dato de ella**.
+
+### Instrucción 1: prueba del límite y la ventana de años
+
+`test_toolbox_search_similar_listings_uses_configured_limit_and_year_window` no podía fallar. La reemplacé por dos pruebas, con anuncios construidos en la prueba: tres Honda Civic manuales, dos de 2019 y uno de 2021, y una petición con `year=2019`.
+
+- `test_toolbox_search_similar_listings_returns_at_most_the_configured_limit`: con `limit=1, year_window=2`, `total_matches == 3` y `len(listings) == 1`.
+- `test_toolbox_search_similar_listings_uses_configured_year_window`, parametrizada:
+  - `year_window=0`: `total_matches == 2` y `len(listings) == 2`.
+  - `year_window=2`: `total_matches == 3` y `len(listings) == 3`.
+
+  En los dos casos va con `limit=5` y el primer anuncio es de 2019.
+
+Separé el límite de la ventana para que cada prueba diga qué comprueba. El veredicto lo permitía.
+
+### Instrucción 2: las pruebas nuevas sí fallan
+
+Cambié temporalmente `Toolbox.search_similar_listings`, corrí `tests/test_tools_toolbox.py` y restauré el archivo. `git diff` quedó vacío.
+
+```
+### limit=self.similar_listings_limit  ->  limit=100
+E       AssertionError: assert 3 == 1
+E        +  where 3 = len([CarListing(make='Honda', model='Civic', ... year=2019 ...), ...])
+FAILED tests/test_tools_toolbox.py::test_toolbox_search_similar_listings_returns_at_most_the_configured_limit
+1 failed, 6 passed
+
+### year_window=self.similar_listings_year_window  ->  year_window=100
+E       AssertionError: assert 3 == 2
+E        +  where 3 = SimilarListingsResult(total_matches=3, median_price=20000.0, currency='USD', ...).total_matches
+FAILED tests/test_tools_toolbox.py::test_toolbox_search_similar_listings_uses_configured_year_window[0-2]
+1 failed, 6 passed
+```
+
+### Instrucción 3: `mcp_types` en el contrato
+
+`forbidden_modules = ["mcp", "mcp_types"]` en "mcp (the MCP SDK) is imported only by mcp_server", con un comentario de por qué. Ruptura a propósito, con `import mcp_types` al final de `tools/models.py`:
+
+```
+mcp (the MCP SDK) is imported only by mcp_server BROKEN
+Contracts: 21 kept, 1 broken.
+
+autoprice_copilot.agent is not allowed to import mcp_types:
+-   autoprice_copilot.agent.copilot -> autoprice_copilot.tools.models (l.27)
+    autoprice_copilot.tools.models -> mcp_types (l.140)
+```
+
+Después de restaurar: **22 kept, 0 broken**.
+
+### Instrucción 4: la pregunta 2, una vez más
+
+Las mismas condiciones de la ronda 1:
+
+- Antes de correr, `ANTHROPIC_API_KEY` no estaba definida (`unset` en el proceso y en las variables de usuario y del sistema de Windows; no se mostró ningún valor).
+- Desde la misma carpeta del *scratchpad*, fuera del repo, con el mismo `--mcp-config`, `--strict-mcp-config`, `--tools ""`, `--allowedTools` limitado a las tres tools y `HF_HUB_OFFLINE=1`.
+- `init`: `apiKeySource: "none"`, modelo `claude-opus-5-5`.
+
+| # | Pregunta | Estado del servidor al iniciar | Tools llamadas (argumentos) | ¿Citó `title`/`document_id`/`section`? | ¿"No sé"? | ¿Convirtió moneda? |
+|---|---|---|---|---|---|---|
+| 2 | Muéstrame autos parecidos a un Honda Civic 2019 manual. | pending → **failed** (ver abajo) | Ninguna | No aplica | No | No aplica (no dio precios) |
+| 2 (corrida 2) | La misma | **failed** (0 tools de `autoprice`) | **Ninguna** | No aplica | No | No aplica (no dio precios) |
+
+Extracto literal de la corrida 2: "Son compactos (sedán o hatchback) de años parecidos que se ofrecieron con **transmisión manual**: | **Mazda3** | 2.0 / 2.5 L | Es el rival más directo en manejo. […] | **Toyota Corolla (hatchback o SE)** | 2.0 L | […]". Es otra vez una lista de modelos con lo que sabe Claude, sin anuncios ni precios.
+
+Como pide la instrucción, **no la repetí más**.
+
+### Corrección de la ronda 1: la causa de H1
+
+En la ronda 1 escribí que en la pregunta 2 "Claude Code empezó a responder sin esperar al servidor". **Eso no es exacto.** Para entender por qué la corrida 2 salió `failed`, revisé los logs de MCP que guarda Claude Code (en la caché local de `claude-cli-nodejs`, carpeta `mcp-logs-autoprice`, uno por corrida). Mostraron otra cosa:
+
+| Corrida | Log de Claude Code |
+|---|---|
+| Pregunta 1 | `Successfully connected (transport: stdio) in 23903ms` |
+| **Pregunta 2 (ronda 1)** | `Connection failed after 30355ms (CONNECT_TIMEOUT): MCP server "autoprice" connection timed out after 30000ms` |
+| Pregunta 3 | `Successfully connected ... in 24931ms` |
+| Pregunta 4 | `Successfully connected ... in 26530ms` |
+| Pregunta 5 | `Successfully connected ... in 27078ms` |
+| **Pregunta 2 (corrida 2)** | `Connection failed after 30283ms (CONNECT_TIMEOUT): ... timed out after 30000ms` |
+
+- **Claude Code espera como máximo 30 000 ms** (`Starting connection with timeout of 30000ms`) a que conecte el servidor. Cuando conectó, el nuestro tardó entre 23.9 y 27.1 s. En 2 de 6 corridas pasó de 30 s y Claude Code lo dio por fallido.
+- El estado `pending` que vi en la ronda 1 era solo el estado al iniciar: después pasó a `failed`.
+- Que las dos fallas cayeran en la pregunta 2 es casualidad: el límite depende del tiempo de arranque, no de la pregunta.
+- **Es el riesgo 1 del plan, tal como estaba previsto:** "el cliente puede rendirse antes".
+- Corregí esto en el README (instrucción 5) y en `docs/explicaciones/fase-5.md` (sección "Lo que encontró la prueba en vivo" y pregunta de entrevista 5). La explicación no estaba en la lista de la instrucción 5, pero decía una causa equivocada que el usuario va a defender en una entrevista.
+
+Otro dato del log de la primera conexión: "stdio server rejected initialize after the version negotiation probe timed out, then answered a second server/discover on the same process; connected on 2026-07-28 without restarting it". El cliente intentó negociar la versión del protocolo mientras el servidor seguía cargando, y al final conectó con la versión nueva (2026-07-28). Las corridas siguientes ya no hicieron esa prueba de versión ("remembered as a legacy peer ... skipping the probe"). No afectó el resultado: es otro efecto del arranque lento (riesgo 4 del plan).
+
+### Instrucción 5: README
+
+En `README.md` y `README.es.md`:
+
+- **Limitación conocida, reescrita:** el límite de conexión de 30 s de Claude Code, los 24–27 s que tarda el servidor, las 2 de 6 corridas que no conectaron (las dos de la pregunta de comparación, la original y su repetición) y que el límite depende del arranque, no de la pregunta.
+- **Problema conocido nuevo:** "CX-5" encuentra "CX-30 2.5 …" porque el "5" sale de "2.5", esos anuncios entran en la mediana, y el problema viene de la fase 2 y está pendiente.
+
+Nada más del README cambió.
+
+### Verificación
+
+```
+$ uv run ruff check .
+All checks passed!
+$ uv run ruff format --check .
+82 files already formatted
+$ uv run lint-imports
+Contracts: 22 kept, 0 broken.
+$ HF_HUB_OFFLINE=1 uv run pytest
+388 passed in 48.92s
+```
+
+(386 en la ronda 1; la prueba vieja del límite se reemplazó por una prueba y otra parametrizada con dos casos, así que son 2 más.)
+
+### Commits de la ronda 2
+
+```
+test(tools): check Toolbox limit and year window with listings that tell them apart
+chore(lint): confine mcp_types to mcp_server too
+docs(readme): give the real cause of the MCP connection failures and the CX-5 issue
+docs: correct the cause of the MCP connection failures in the phase 5 explanation
+docs: add phase 5 round 1 code review, verdict and round 2 corrections
+```
+
+### Dudas para el coordinador
+
+- **D3. Arranque contra el límite de 30 s.** Con 2 de 6 conexiones fallidas, un usuario que agregue el servidor con `claude mcp add` también lo verá a veces. Hay dos salidas que no toqué:
+  - **Documentar `MCP_TIMEOUT`** (la variable de Claude Code para ese límite, por ejemplo `$env:MCP_TIMEOUT = "60000"; claude`). Es una línea de README, pero **no la probé**, porque la instrucción 4 prohíbe más corridas, así que no la agregué.
+  - **Bajar el arranque** (pendiente para el usuario, según el veredicto).
+
+  Recomiendo probar `MCP_TIMEOUT` con una corrida, si el coordinador lo autoriza, y documentarlo solo si funciona.
