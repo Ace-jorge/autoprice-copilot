@@ -99,7 +99,8 @@ def call_is_invalid(call: ToolCallRecord) -> bool | None:
 
 def arguments_match(case: EvalCase, record: EvalRecord) -> bool | None:
     """Some call has every expected argument. Text: contained, ignoring case and accents
-    ("huracan" matches "Huracán EVO"). Numbers: equal. ``None`` if nothing is expected.
+    ("huracan" matches "Huracán EVO"). Numbers: equal, also when sent as text ("2021"), as
+    the tools accept them. ``None`` if nothing is expected.
     """
     if not case.expected_arguments:
         return None
@@ -318,9 +319,16 @@ def _call_matches(expected: dict[str, str | int], call: ToolCallRecord) -> bool:
         if isinstance(value, str):
             if not isinstance(actual, str) or normalize(value).strip() not in normalize(actual):
                 return False
-        elif actual != value:
+        elif _as_number(actual) != value:
             return False
     return True
+
+
+def _as_number(value: object) -> object:
+    """``"2021"`` counts as ``2021``: the tools accept it the same way (Pydantic coerces it)."""
+    if isinstance(value, str) and value.strip().isdigit():
+        return int(value)
+    return value
 
 
 def _error_code(output: str | None) -> str | None:

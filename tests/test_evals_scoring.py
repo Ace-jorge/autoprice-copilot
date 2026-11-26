@@ -252,3 +252,12 @@ def test_decision_rule_tie_goes_to_reliability_then_latency() -> None:
 
 def test_run_config_column_names_the_variant() -> None:
     assert run_config("nvidia_nim", label="thinking").column == "nvidia_nim-thinking"
+
+
+def test_numbers_sent_as_text_match_like_the_tools_accept_them() -> None:
+    expected = case(expected_arguments={"make": "vortex", "year": 2021})
+    as_text = record(tool_calls=[call(arguments={"make": "Vortex", "year": "2021"})])
+    other_year = record(tool_calls=[call(arguments={"make": "Vortex", "year": "2020"})])
+
+    assert score_turn(expected, as_text).arguments_ok is True
+    assert score_turn(expected, other_year).arguments_ok is False
