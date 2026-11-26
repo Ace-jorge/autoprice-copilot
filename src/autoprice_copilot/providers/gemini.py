@@ -9,6 +9,10 @@ from autoprice_copilot.config import Settings
 from autoprice_copilot.providers.factory import required_setting
 
 PROVIDER = "gemini"
+# The agent retries, waits and counts every rate-limit error itself (agent/resilience.py).
+# Retries inside the SDK would hide those errors and inflate latency. google-genai reads this
+# as HttpRetryOptions(attempts=1): a single attempt, no retries.
+SDK_MAX_ATTEMPTS = 1
 
 
 def build_chat_model(settings: Settings) -> ChatGoogleGenerativeAI:
@@ -19,4 +23,6 @@ def build_chat_model(settings: Settings) -> ChatGoogleGenerativeAI:
         model=model_id,
         google_api_key=api_key.get_secret_value(),
         temperature=settings.llm_temperature,
+        timeout=settings.llm_timeout_seconds,
+        max_retries=SDK_MAX_ATTEMPTS,
     )

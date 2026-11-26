@@ -5,10 +5,19 @@ import sys
 from typing import Any
 
 import pytest
+from fakes import SETTINGS_ENV_VARS
 
 from autoprice_copilot.config import Settings
 from autoprice_copilot.providers import gemini, nvidia_nim
 from autoprice_copilot.providers.factory import ProviderNotConfiguredError, get_chat_model
+
+
+@pytest.fixture(autouse=True)
+def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Settings in these tests come only from the arguments, never from the shell."""
+    for name in SETTINGS_ENV_VARS:
+        monkeypatch.delenv(name, raising=False)
+
 
 CONFIGURED = {
     "nvidia_api_key": "fake-nvidia-key",
@@ -58,7 +67,30 @@ def test_gemini_builds_chat_google_generative_ai_from_settings() -> None:
         "model": "gemini-fake-flash",
         "google_api_key": "fake-google-key",
         "temperature": 0.3,
+        "timeout": 60.0,
+        "max_retries": 1,
     }
+
+
+@pytest.mark.usefixtures("fake_sdks")
+def test_nemotron_reasoning_is_turned_on_by_setting() -> None:
+    model = get_chat_model("nvidia_nim", Settings(**CONFIGURED, nvidia_enable_thinking=True))
+
+    assert model.kwargs["model_kwargs"] == {"chat_template_kwargs": {"enable_thinking": True}}
+
+
+@pytest.mark.usefixtures("fake_sdks")
+def test_gemini_timeout_comes_from_settings() -> None:
+    model = get_chat_model("gemini", Settings(**CONFIGURED, llm_timeout_seconds=15))
+
+    assert model.kwargs["timeout"] == 15.0
+
+
+def test_gemini_sdk_makes_a_single_attempt_so_the_agent_counts_every_retry() -> None:
+    model = get_chat_model("gemini", Settings(**CONFIGURED))
+
+    assert model.max_retries == 1
+    assert model.timeout == 60.0
 
 
 @pytest.mark.usefixtures("fake_sdks")

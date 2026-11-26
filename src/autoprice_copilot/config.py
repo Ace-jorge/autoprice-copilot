@@ -6,14 +6,18 @@ process environment. To use a local ``.env`` file, run commands with
 """
 
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PriceModelName = Literal["baseline", "radar"]
 # The single list of LLM providers. It lives here because config cannot import providers/.
 ProviderName = Literal["nvidia_nim", "gemini"]
+# With env_ignore_empty an empty FALLBACK_PROVIDER means "use the default", so turning the
+# fallback off needs an explicit value.
+NO_FALLBACK = "none"
+FallbackProviderName = ProviderName | Literal["none"]
 
 
 class Settings(BaseSettings):
@@ -27,13 +31,24 @@ class Settings(BaseSettings):
     listings_dir: Path = Path("data/listings")
     price_model_path: Path = Path("data/models/baseline_price_model.joblib")
 
-    default_provider: ProviderName = "nvidia_nim"
+    # Chosen by the phase 4 evaluation (docs/EVALS.md, "Decisión"); NVIDIA NIM is the fallback.
+    default_provider: ProviderName = "gemini"
     nvidia_api_key: SecretStr | None = None
     nvidia_model_id: str | None = None
     nvidia_base_url: str = "https://integrate.api.nvidia.com/v1"
     google_api_key: SecretStr | None = None
     gemini_model_id: str | None = None
     llm_temperature: float = Field(default=0.0, ge=0.0, le=2.0)
+    # Nemotron answers faster without its reasoning step; phase 4 measures the trade-off.
+    nvidia_enable_thinking: bool = False
+
+    # Agent resilience: retries per provider and call, exponential waits, then the fallback.
+    fallback_provider: FallbackProviderName = "nvidia_nim"
+    llm_max_attempts: int = Field(default=3, ge=1, le=10)
+    llm_retry_initial_seconds: float = Field(default=2.0, ge=0.0, le=60.0)
+    llm_retry_max_seconds: float = Field(default=30.0, ge=0.0, le=300.0)
+    # Only Gemini's SDK accepts a timeout; ChatNVIDIA has no such parameter.
+    llm_timeout_seconds: float = Field(default=60.0, gt=0.0, le=600.0)
 
     similar_listings_limit: int = Field(default=5, ge=1, le=20)
     similar_listings_year_window: int = Field(default=2, ge=0, le=10)
@@ -55,3 +70,13 @@ class Settings(BaseSettings):
     # Calibrated with scripts/check_retrieval.py (see docs/DATOS.md); higher = stricter.
     rag_min_score: float = Field(default=0.85, ge=0.0, le=1.0)
     rag_chunk_max_chars: int = Field(default=1000, ge=200, le=4000)
+
+    @model_validator(mode="after")
+    def _fallback_differs_from_default(self) -> Self:
+        if self.fallback_provider == self.default_provider:
+            raise ValueError(
+                f"FALLBACK_PROVIDER cannot be the same as DEFAULT_PROVIDER "
+                f"({self.default_provider!r}): set FALLBACK_PROVIDER to another provider "
+                f"or to {NO_FALLBACK!r}."
+            )
+        return self

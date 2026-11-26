@@ -9,7 +9,7 @@ from autoprice_copilot.agent.citations import (
     append_sources,
     collect_sources,
 )
-from autoprice_copilot.agent.tool_calling import ToolCallRecord
+from autoprice_copilot.agent.copilot import ToolCallRecord
 from autoprice_copilot.tools.models import (
     ESTIMATE_PRICE_TOOL_NAME,
     SEARCH_DOCS_TOOL_NAME,

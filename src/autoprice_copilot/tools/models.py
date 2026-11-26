@@ -13,7 +13,13 @@ from autoprice_copilot.pricing.base import PriceEstimate
 from autoprice_copilot.rag.base import RetrievedChunk
 from autoprice_copilot.schema import MIN_YEAR, CarListing, Currency, NonEmptyStr, Transmission
 
-ErrorCode = Literal["invalid_input", "price_model_unavailable", "docs_unavailable", "unknown_tool"]
+ErrorCode = Literal[
+    "invalid_input",
+    "price_model_unavailable",
+    "docs_unavailable",
+    "unknown_tool",
+    "tool_round_limit",
+]
 
 ESTIMATE_PRICE_TOOL_NAME = "estimate_price"
 SEARCH_SIMILAR_LISTINGS_TOOL_NAME = "search_similar_listings"

@@ -147,3 +147,19 @@ def test_mixed_currencies_give_no_median_or_currency() -> None:
     assert result.total_matches == 2
     assert result.median_price is None
     assert result.currency is None
+
+
+@pytest.mark.parametrize(
+    ("requested", "listed"),
+    [
+        pytest.param("Huracán", "Huracan EVO Base", id="accent-in-request"),
+        pytest.param("Huracan", "Huracán EVO", id="accent-in-listing"),
+        pytest.param("F-150", "F 150", id="hyphen-still-matches"),
+    ],
+)
+def test_accents_do_not_change_the_match(requested: str, listed: str) -> None:
+    listings = [listing("Lamborghini", listed, 2020)]
+
+    found = models_found(listings, make="Lamborghini", model=requested, year=2020)
+
+    assert found == [listed]
