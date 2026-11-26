@@ -78,3 +78,13 @@ def test_report_without_both_candidates_says_so() -> None:
     report = render_report([record("a")], [case("a")])
 
     assert "Faltan corridas" in report
+
+
+def test_columns_never_compare_different_prompt_versions() -> None:
+    rows = [
+        record("a"),
+        record("a", config=run_config("nvidia_nim", system_prompt_version="prompt-v2")),
+    ]
+
+    with pytest.raises(ReportError, match="system_prompt_version"):
+        render_report(rows, [case("a")])

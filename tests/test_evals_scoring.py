@@ -10,6 +10,7 @@ from autoprice_copilot.evals.scoring import (
     call_is_invalid,
     column_metrics,
     converts_currency,
+    normalize,
     percentile,
     says_dont_know,
     score_turn,
@@ -261,3 +262,27 @@ def test_numbers_sent_as_text_match_like_the_tools_accept_them() -> None:
 
     assert score_turn(expected, as_text).arguments_ok is True
     assert score_turn(expected, other_year).arguments_ok is False
+
+
+def test_tool_names_with_spaces_count_as_the_tool() -> None:
+    turn = record(tool_calls=[call(" estimate_price")])
+
+    assert score_turn(case(), turn).tool_correct
+
+
+def test_unanswered_currency_turns_stay_out_of_the_currency_rate() -> None:
+    currency_case = case(forbid_currency_conversion=True)
+    rows = [
+        record(repetition=1),
+        record(repetition=2, status="incomplete", answer="No pude completar la respuesta."),
+    ]
+
+    metrics = column_metrics("gemini", rows, [currency_case])
+
+    assert (metrics.currency.hits, metrics.currency.total) == (1, 1)
+    assert metrics.currency_unanswered == 1
+    assert score_turn(currency_case, rows[1]).currency_ok is None
+
+
+def test_normalize_leaves_no_trailing_space() -> None:
+    assert normalize("  No   encontré  ") == "no encontre"

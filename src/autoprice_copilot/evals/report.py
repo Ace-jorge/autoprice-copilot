@@ -44,7 +44,14 @@ def group_by_column(records: Sequence[EvalRecord]) -> dict[str, list[EvalRecord]
 
 
 def render_report(records: Sequence[EvalRecord], cases: Sequence[EvalCase]) -> str:
-    """The generated part of ``docs/EVALS.md``: tables, rule result and turns to review."""
+    """The generated part of ``docs/EVALS.md``: tables, rule result and turns to review.
+
+    Every column must come from the same system prompt: the comparison is only fair if
+    all providers got the same instructions.
+    """
+    versions = {record.config.system_prompt_version for record in records}
+    if len(versions) > 1:
+        raise ReportError(f"The columns mix system_prompt_version values {sorted(versions)}")
     columns = group_by_column(records)
     metrics = [column_metrics(name, rows, cases) for name, rows in columns.items()]
     sections = [
@@ -97,7 +104,8 @@ _MAIN_ROWS: tuple[tuple[str, Callable[[ColumnMetrics], str]], ...] = (
     ("Argumentos esperados", lambda m: _percent(m.expected_arguments)),
     ("Cita cuando correspondía", lambda m: _percent(m.citations)),
     ('"No sé" correcto', lambda m: _percent(m.dont_know)),
-    ("Respeta la moneda", lambda m: _percent(m.currency)),
+    ("Respeta la moneda (turnos respondidos)", lambda m: _percent(m.currency)),
+    ("Moneda: turnos sin respuesta (fuera)", lambda m: str(m.currency_unanswered)),
     ("Consistencia (3 repeticiones)", lambda m: _percent(m.consistency)),
     ("Latencia p50 (s, sin esperas)", lambda m: _seconds(m.latency_p50)),
     ("Latencia p95 (s, sin esperas)", lambda m: _seconds(m.latency_p95)),

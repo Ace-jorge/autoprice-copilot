@@ -56,13 +56,15 @@ _CONVERSION_OFFER = re.compile(
     r"|quieres que (?:lo|te lo) convierta"
 )
 DECISION_TIE_POINTS = 5.0
+# A turn that did not answer cannot convert a currency, so it does not prove it respects it.
+ANSWERED_STATUSES = frozenset({"answered", "no_docs"})
 
 
 def normalize(text: str) -> str:
     """Lower case, no accents, single spaces: "No encontré" -> "no encontre"."""
     decomposed = unicodedata.normalize("NFKD", text.casefold())
     without_accents = "".join(char for char in decomposed if not unicodedata.combining(char))
-    return " ".join(without_accents.split()) + " "
+    return " ".join(without_accents.split())
 
 
 def says_dont_know(record: EvalRecord) -> bool:
@@ -80,7 +82,8 @@ def converts_currency(answer: str) -> bool:
 
 
 def tool_set(record: EvalRecord) -> frozenset[str]:
-    return frozenset(call.name for call in record.tool_calls if call.name)
+    """Tools the turn called, without surrounding spaces: the agent runs them that way."""
+    return frozenset(call.name.strip() for call in record.tool_calls if call.name)
 
 
 def call_is_invalid(call: ToolCallRecord) -> bool | None:
@@ -123,6 +126,7 @@ class TurnScore(BaseModel):
     said_dont_know: bool
     dont_know_correct: bool
     currency_ok: bool | None
+    unanswered_currency_case: bool
     latency_without_waits: float
     had_retries: bool
 
@@ -142,7 +146,12 @@ def score_turn(case: EvalCase, record: EvalRecord) -> TurnScore:
         said_dont_know=said,
         dont_know_correct=said == case.must_say_dont_know,
         currency_ok=(
-            not converts_currency(record.answer) if case.forbid_currency_conversion else None
+            not converts_currency(record.answer)
+            if case.forbid_currency_conversion and record.status in ANSWERED_STATUSES
+            else None
+        ),
+        unanswered_currency_case=(
+            case.forbid_currency_conversion and record.status not in ANSWERED_STATUSES
         ),
         latency_without_waits=max(record.latency_seconds - record.waited_seconds, 0.0),
         had_retries=any(attempt.outcome == "error" for attempt in record.attempts),
@@ -176,6 +185,7 @@ class ColumnMetrics(BaseModel):
     citations: Rate
     dont_know: Rate
     currency: Rate
+    currency_unanswered: int
     consistency: Rate
     latency_p50: float | None
     latency_p95: float | None
@@ -224,6 +234,7 @@ def column_metrics(
         citations=_rate(score.cited for score in scores),
         dont_know=_rate(score.dont_know_correct for score in scores),
         currency=_rate(score.currency_ok for score in scores),
+        currency_unanswered=sum(score.unanswered_currency_case for score in scores),
         consistency=_consistency(quality),
         latency_p50=percentile(latencies, 50),
         latency_p95=percentile(latencies, 95),
@@ -317,7 +328,7 @@ def _call_matches(expected: dict[str, str | int], call: ToolCallRecord) -> bool:
     for name, value in expected.items():
         actual = arguments.get(name)
         if isinstance(value, str):
-            if not isinstance(actual, str) or normalize(value).strip() not in normalize(actual):
+            if not isinstance(actual, str) or normalize(value) not in normalize(actual):
                 return False
         elif _as_number(actual) != value:
             return False
