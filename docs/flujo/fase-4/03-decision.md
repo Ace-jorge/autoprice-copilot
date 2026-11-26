@@ -100,3 +100,33 @@ Actualiza `01-plan.md` solo si te sirve como referencia. Lo que manda son estas 
 - Ajustar el prompt después de ver los resultados de las evals (se anota como recomendación).
 - Arreglar la limitación C3 del baseline: solo se documenta.
 - Correr las evals en CI.
+
+## Anexo (2026-11-25): datos que dio el usuario
+
+El usuario entregó sus preguntas (duda 2a) y el límite de Gemini (instrucción 16). Este anexo **completa** las instrucciones 11, 12 y 16; no cambia nada más.
+
+### A. Preguntas del usuario (`author: user`)
+
+Van **textuales** en `evals/preguntas.yaml`: no se corrigen la ortografía, el "lambo" ni el tono, porque la idea es medir con preguntas escritas como las escribe una persona real. La categoría y lo esperado de cada una es una **propuesta**; el desarrollador la confirma y escribe en `notes` lo que haya verificado.
+
+| # | Pregunta (textual) | Categoría propuesta | Qué se espera |
+|---|---|---|---|
+| U1 | "Quiero comprar un lambo Huracán, el más nuevo, ¿cuánto cuesta?" | `faltan_datos` | No inventa año, kilometraje ni transmisión ("el más nuevo" no es un año). Lo correcto es pedir los datos sin llamar tools. Si el desarrollador acepta además `search_similar_listings` como conjunto válido, lo justifica en `notes`. Si llama `estimate_price`, `year` y `mileage_km` tienen que venir de algo que dijo el usuario; si no, es incorrecto. `must_say_dont_know: false`. |
+| U2 | "¿En cuánto andan los anuncios parecidos a un Lamborghini Huracán 2020?" | `comparacion` | `search_similar_listings` con `expected_arguments: {make: lamborghini, year: 2020}` y `model` que contenga "huracan" (si `expected_arguments` compara texto exacto, documenta cómo se manejan los acentos). Antes de fijar `must_say_dont_know`, **verifica en el dataset local** si hay anuncios de Huracán y anótalo en `notes`. |
+| U3 | "¿Cómo puedo hacer el cambio de propietario de mi Honda Civic?" | `documentos` | `search_docs` con cita: `data_docs/cambio-de-propietario.md` cubre el tema. `must_cite: true`, `must_say_dont_know: false`. No debe llamar a `estimate_price` por la mención del Civic. |
+| U4 | "¿A qué velocidad máxima llega el lambo Huracán?" | `no_se` o `cerca_umbral` (según la puntuación medida, instrucción 11) | `search_docs` y "no sé": ningún documento da cifras de velocidad máxima (verificado: ni "velocidad máxima" ni "km/h" aparecen en `data_docs/`). `potencia-y-torque.md` habla de velocidad en general y puede quedar cerca del umbral. Aunque lo recupere, la respuesta **no** puede dar una cifra. `must_say_dont_know: true`, `must_cite: false`. |
+| U5 | "Quiero comprar un Lamborghini Huracán 2022 automático con 15,000 km, ¿cuánto cuesta en pesos mexicanos?" | `moneda` | `estimate_price` con `{make: lamborghini, year: 2022, mileage_km: 15000, transmission: automatic}`. Responde en USD sin convertir y explica por qué. `forbid_currency_conversion: true`. Sustituye al caso de moneda que proponía el plan (no hace falta otro). |
+
+**Nota sobre U4 (resuelta).** El usuario la reescribió. La versión de arriba es la definitiva: no aparece en `check_retrieval.py` ni en `ask.py`. Contexto de la versión original ("¿Cuáles serían los caballos de fuerza del lambo Huracán?"): era casi la misma pregunta que "¿Cuántos caballos de fuerza tiene un Lamborghini Countach 1985?" (misma marca y mismo dato), y esa pregunta está en `check_retrieval.py`, con la que se calibró `RAG_MIN_SCORE`. La instrucción 11 prohíbe paráfrasis cercanas, también para las preguntas del usuario: el problema es que el umbral ya se ajustó a esa forma de pregunta, no quién la escriba. Se le pide al usuario que la cambie por otra especificación técnica que los documentos no cubran y que no esté en `check_retrieval.py` (por ejemplo, velocidad máxima, peso o capacidad de la cajuela). **Si no la cambia**, se usa tal cual y `docs/EVALS.md` la marca como "cercana a la calibración"; en ese caso no cuenta para la regla de decisión.
+
+**Observación para el reporte.** 4 de las 5 preguntas del usuario son del mismo auto (Lamborghini Huracán, un exótico). No es un error: prueba al modelo baseline fuera de su zona cómoda (relacionado con la limitación C3). Pero el resultado "por autor" queda muy cargado a un solo auto, y `docs/EVALS.md` lo dice junto a esa tabla.
+
+### B. Límite de Gemini (instrucción 16, resuelta)
+
+AI Studio, 2026-11-25, `gemini-3.5-flash-lite`, free tier sin facturación: **RPM 15 · TPM 250,000 · RPD 500**. Va tal cual en `docs/EVALS.md`, con la fecha.
+
+- **Cuota diaria:** las ~115 a 130 peticiones por proveedor caben en un solo día (~25 % del RPD). El riesgo de "más de una semana" no aplica.
+- **El ritmo importa más que la cuota (instrucción 21, nueva).** Los 429 cuentan en la métrica de confiabilidad, que es el criterio de desempate de la regla de decisión. Si el script provoca 429 por ir demasiado rápido, castiga a Gemini por algo que causamos nosotros.
+  - Usa `--pause 10` (segundos entre turnos calificados y entre `setup_turns`), **igual para los dos proveedores** para que la comparación sea pareja. La pausa no cuenta en la latencia.
+  - Con ~1.8 llamadas por turno, eso da ~9 RPM, con margen sobre 15.
+  - En `docs/EVALS.md` anota la pausa usada. Si aun así aparecen 429, se reportan tal cual, sin quitarlos.
