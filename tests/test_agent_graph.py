@@ -20,7 +20,7 @@ from fakes import (
 from langchain_core.messages import AIMessage, SystemMessage, ToolMessage
 from langchain_core.tools import BaseTool
 
-from autoprice_copilot.agent.graph import MAX_TOOL_ROUNDS
+from autoprice_copilot.agent.graph import MAX_TOOL_ROUNDS, UNPARSED_ARGUMENTS_ERROR
 from autoprice_copilot.agent.prompts import INCOMPLETE_ANSWER, NO_DOCS_ANSWER, SYSTEM_PROMPT
 from autoprice_copilot.schema import CarListing
 from autoprice_copilot.tools.langchain_tools import build_langchain_tools
@@ -340,3 +340,51 @@ def test_original_ai_messages_are_kept_unchanged(tools: list[BaseTool]) -> None:
     assert sent_back.content == signed.content
     assert sent_back.additional_kwargs == signed.additional_kwargs
     assert sent_back.tool_calls == signed.tool_calls
+
+
+def test_tool_name_with_spaces_runs_the_tool(tools: list[BaseTool]) -> None:
+    request = tool_call_message((f" {ESTIMATE} ", CAMRY))
+    model = FakeToolCallingModel(responses=[request, AIMessage("Vale 20,000 USD.")])
+
+    result = build_test_agent(tools, ("gemini", model)).ask(QUESTION, SESSION)
+
+    assert result.status == "answered"
+    [tool_message] = tool_messages(model, 1)
+    assert json.loads(tool_message.content)["estimated_price"] == 20_000
+    assert tool_message.name == f" {ESTIMATE} "  # the provider pairs it with its own call
+    assert result.tool_calls[0].name == f" {ESTIMATE} "  # recorded as the LLM sent it
+
+
+def test_unknown_name_after_removing_spaces_is_still_unknown(tools: list[BaseTool]) -> None:
+    model = FakeToolCallingModel(
+        responses=[tool_call_message((" get_weather ", {"city": "CDMX"})), AIMessage("Perdón.")]
+    )
+
+    build_test_agent(tools, ("gemini", model)).ask(QUESTION, SESSION)
+
+    [tool_message] = tool_messages(model, 1)
+    assert json.loads(tool_message.content)["error_code"] == "unknown_tool"
+
+
+def test_docs_search_with_spaced_name_is_cited_and_can_answer_no_docs(
+    tools: list[BaseTool], docs_tools: list[BaseTool]
+) -> None:
+    found_model = FakeToolCallingModel(
+        responses=[tool_call_message((f" {DOCS}", {"query": "REPUVE"})), AIMessage("Revisa.")]
+    )
+    empty_model = FakeToolCallingModel(responses=[tool_call_message((f" {DOCS}", {"query": "x"}))])
+
+    found = build_test_agent(docs_tools, ("gemini", found_model)).ask("¿REPUVE?", SESSION)
+    empty = build_test_agent(tools, ("gemini", empty_model)).ask("¿Countach?", SESSION)
+
+    assert found.sources == [retrieved_chunk(0.9)]
+    assert empty.status == "no_docs"
+
+
+def test_invalid_call_without_error_text_gets_the_shared_reason(tools: list[BaseTool]) -> None:
+    broken = AIMessage(content="", invalid_tool_calls=[invalid_call(None) | {"error": None}])
+    model = FakeToolCallingModel(responses=[broken])
+
+    result = build_test_agent(tools, ("gemini", model)).ask(QUESTION, SESSION)
+
+    assert [call.parse_error for call in result.tool_calls] == [UNPARSED_ARGUMENTS_ERROR]

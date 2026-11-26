@@ -17,7 +17,12 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from autoprice_copilot.agent.citations import append_sources, collect_sources
-from autoprice_copilot.agent.graph import TurnStatus, build_agent_graph, current_turn
+from autoprice_copilot.agent.graph import (
+    UNPARSED_ARGUMENTS_ERROR,
+    TurnStatus,
+    build_agent_graph,
+    current_turn,
+)
 from autoprice_copilot.agent.resilience import ProviderAttempt, RetryPolicy, Sleep
 from autoprice_copilot.tools.models import DocumentSource, ToolError
 
@@ -139,7 +144,7 @@ def tool_call_records(turn: Sequence[BaseMessage]) -> list[ToolCallRecord]:
                 name=call.get("name"),
                 arguments=None,
                 raw_arguments=call.get("args"),
-                parse_error=call.get("error"),
+                parse_error=call.get("error") or UNPARSED_ARGUMENTS_ERROR,
                 output=outputs.get(call["id"]) if call.get("id") else None,
             )
             for call in message.invalid_tool_calls

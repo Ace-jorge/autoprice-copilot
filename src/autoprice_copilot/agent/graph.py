@@ -62,6 +62,8 @@ logger = logging.getLogger(__name__)
 MAX_TOOL_ROUNDS = 3
 
 TurnStatus = Literal["answered", "no_docs", "incomplete", "providers_failed"]
+# The reason given for an invalid tool call when the provider gives none.
+UNPARSED_ARGUMENTS_ERROR = "invalid JSON"
 CALL_LLM = "call_llm"
 RUN_TOOLS = "run_tools"
 ANSWER_NO_DOCS = "answer_no_docs"
@@ -69,8 +71,10 @@ GIVE_UP = "give_up"
 
 
 class AgentState(TypedDict):
-    """``messages`` accumulate across turns (memory). The other channels have no reducer:
-    ``CopilotAgent`` resets them when a turn starts and the nodes overwrite them.
+    """``messages`` accumulate across turns (memory). The other channels have no reducer and
+    last one turn: ``CopilotAgent`` resets them when a turn starts. ``attempts`` grows within
+    the turn (``call_llm`` returns the previous attempts plus the new ones); ``status`` and
+    ``discarded`` are overwritten by the node that sets them.
 
     ``status`` stays ``"answered"`` unless a node says otherwise. ``discarded`` keeps the
     unusable LLM response that ``give_up`` removed from memory, so its calls still count
@@ -208,7 +212,7 @@ def _is_tool_request(message: BaseMessage) -> bool:
 
 
 def _is_docs_not_found(message: ToolMessage) -> bool:
-    if message.name != SEARCH_DOCS_TOOL_NAME:
+    if (message.name or "").strip() != SEARCH_DOCS_TOOL_NAME:
         return False
     try:
         return not SearchDocsResult.model_validate_json(message.text).found
@@ -217,8 +221,13 @@ def _is_docs_not_found(message: ToolMessage) -> bool:
 
 
 def _run_tool_call(tools_by_name: dict[str, BaseTool], call: ToolCall) -> ToolMessage:
-    """Run one requested tool; an unknown name becomes a ``ToolError`` the LLM can fix."""
-    tool = tools_by_name.get(call["name"])
+    """Run one requested tool; an unknown name becomes a ``ToolError`` the LLM can fix.
+
+    The name is looked up without surrounding spaces (Gemini sometimes sends
+    ``" estimate_price"``). The ``ToolMessage`` keeps the name as sent, so the provider
+    pairs the answer with its own call.
+    """
+    tool = tools_by_name.get(call["name"].strip())
     if tool is None:
         error = ToolError(
             error_code="unknown_tool",
@@ -234,9 +243,10 @@ def _run_tool_call(tools_by_name: dict[str, BaseTool], call: ToolCall) -> ToolMe
 
 def _invalid_call_answer(call: InvalidToolCall) -> ToolMessage:
     """Arguments the provider could not parse: tell the LLM why, so it can retry."""
+    reason = call.get("error") or UNPARSED_ARGUMENTS_ERROR
     error = ToolError(
         error_code="invalid_input",
-        message=f"The arguments could not be parsed: {call.get('error') or 'invalid JSON'}. "
+        message=f"The arguments could not be parsed: {reason}. "
         "Call the tool again with valid JSON arguments.",
     )
     logger.info("Invalid tool call %s(%s): %s", call.get("name"), call.get("args"), error)

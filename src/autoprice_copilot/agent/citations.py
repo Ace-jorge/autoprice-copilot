@@ -33,7 +33,9 @@ def collect_sources(records: Sequence[ToolOutput]) -> list[DocumentSource]:
     """Sources of every successful ``search_docs`` call, without repeats, in order."""
     sources: dict[tuple[str, int], DocumentSource] = {}
     for record in records:
-        if record.name != SEARCH_DOCS_TOOL_NAME or record.output is None:
+        # Spaces around the name do not stop the call from running, so they must not stop
+        # its sources from being cited either.
+        if (record.name or "").strip() != SEARCH_DOCS_TOOL_NAME or record.output is None:
             continue
         try:
             result = SearchDocsResult.model_validate_json(record.output)
