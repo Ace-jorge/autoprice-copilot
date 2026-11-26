@@ -2,8 +2,9 @@
 
 from pathlib import Path
 
+import pytest
 from evals_builders import record, run_config
-from fakes import retrieved_chunk
+from fakes import SETTINGS_ENV_VARS, retrieved_chunk
 
 from autoprice_copilot.agent.copilot import AgentAnswer
 from autoprice_copilot.agent.prompts import SYSTEM_PROMPT_VERSION
@@ -16,6 +17,14 @@ from autoprice_copilot.evals.records import (
     read_records,
     record_from_answer,
 )
+
+
+@pytest.fixture(autouse=True)
+def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Settings in these tests come only from the arguments, never from the shell."""
+    for name in SETTINGS_ENV_VARS:
+        monkeypatch.delenv(name, raising=False)
+
 
 NVIDIA_SECRET = "nvapi-test-secret-value"
 GOOGLE_SECRET = "AIza-test-secret-value"

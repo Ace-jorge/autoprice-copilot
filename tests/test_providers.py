@@ -5,10 +5,19 @@ import sys
 from typing import Any
 
 import pytest
+from fakes import SETTINGS_ENV_VARS
 
 from autoprice_copilot.config import Settings
 from autoprice_copilot.providers import gemini, nvidia_nim
 from autoprice_copilot.providers.factory import ProviderNotConfiguredError, get_chat_model
+
+
+@pytest.fixture(autouse=True)
+def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Settings in these tests come only from the arguments, never from the shell."""
+    for name in SETTINGS_ENV_VARS:
+        monkeypatch.delenv(name, raising=False)
+
 
 CONFIGURED = {
     "nvidia_api_key": "fake-nvidia-key",
