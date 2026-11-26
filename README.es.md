@@ -1,6 +1,6 @@
 # AutoPrice Copilot
 
-> 🚧 **En construcción.** Este repositorio se construye por fases. Hoy tiene el esquema de datos, un dataset de Hugging Face, un modelo de precio baseline y tres herramientas que los LLM en vivo llaman con function calling, incluida la búsqueda en documentos (RAG) con citas.
+> 🚧 **En construcción.** Este repositorio se construye por fases. Hoy tiene el esquema de datos, un dataset de Hugging Face, un modelo de precio baseline, tres herramientas (incluida la búsqueda en documentos con citas) y un agente en LangGraph con memoria y respaldo automático entre dos proveedores de LLM en vivo, comparados con una evaluación.
 
 AutoPrice Copilot será un asistente de IA que responde preguntas sobre autos seminuevos (precio justo, comparación con anuncios similares, dudas técnicas de modelos), pensado para el mercado mexicano. Está planeado como la capa conversacional de AutoPrice Radar, un proyecto aparte de ML para valuación de autos.
 
@@ -14,8 +14,9 @@ AutoPrice Copilot será un asistente de IA que responde preguntas sobre autos se
 - `rag/`: chunking de documentos, embeddings locales (`sentence-transformers`, multilingüe) y un índice en ChromaDB, detrás de la interfaz `Retriever`.
 - `tools/`: `estimate_price`, `search_similar_listings` y `search_docs`, implementadas una sola vez, con errores estructurados para el LLM. `search_docs` responde "no encontré" por debajo de un umbral de similitud calibrado en vez de devolver coincidencias débiles.
 - `providers/`: `get_chat_model(provider)` devuelve un modelo de chat de LangChain para **NVIDIA NIM** (Nemotron) o **Google Gemini**.
-- `agent/`: un ciclo mínimo y acotado de function calling, el prompt de sistema y las citas que el código agrega a cada respuesta con documentos (el agente con LangGraph llega en la fase 4).
-- `config.py` (configuración desde variables de entorno) y `wiring.py` (arma el modelo de precio, las herramientas y el modelo de chat).
+- `agent/`: un agente en **LangGraph** (4 nodos y 2 aristas condicionales) con memoria por sesión, reintentos con espera exponencial y respaldo automático al otro proveedor. Cuando los documentos no cubren la pregunta, el propio código responde "no sé", sin volver a preguntarle al LLM. Las citas las agrega el código.
+- `evals/` y `src/autoprice_copilot/evals/`: 20 casos de evaluación (5 escritos por el dueño del proyecto) y las métricas, probadas sin internet. `scripts/run_evals.py` los corre contra los proveedores en vivo y genera [`docs/EVALS.md`](docs/EVALS.md).
+- `config.py` (configuración desde variables de entorno) y `wiring.py` (arma el modelo de precio, las herramientas, los modelos de chat y el agente).
 - CI en Python 3.11 y 3.12: `ruff`, `import-linter` (reglas de arquitectura) y `pytest`.
 
 **Sobre los datos:** datos de EE.UU. como proxy; esquema listo para datos mexicanos de AutoPrice Radar. Los precios están en USD y nunca se convierten a pesos. La licencia (`apache-2.0`) es la que declara la ficha del dataset, y la ficha no documenta de dónde vienen los datos. Detalles, supuestos y métricas: [`docs/DATOS.md`](docs/DATOS.md).
@@ -50,29 +51,55 @@ uv run python scripts/check_retrieval.py   # opcional: puntuaciones para calibra
 
 La configuración se lee solo de variables de entorno (ver `.env.example`). Para usar un archivo `.env` local: `uv run --env-file .env <comando>`. Para correr las pruebas no se necesita ninguna llave.
 
-## Preguntarle a un LLM en vivo (function calling)
+## Preguntarle al agente en vivo
 
 1. Copia `.env.example` a `.env` (guárdalo como UTF-8 **sin BOM**) y llena `NVIDIA_API_KEY` (build.nvidia.com) y `GOOGLE_API_KEY` (Google AI Studio). Usa cuentas gratuitas: sin método de pago en NVIDIA y un proyecto de Google **sin facturación**, para que un error nunca cueste dinero.
 2. Descarga los datos, entrena el baseline y construye el índice de documentos (arriba).
-3. Corre el set fijo de preguntas, o tu propia pregunta:
+3. Corre el set fijo de preguntas, tu propia pregunta o una conversación con memoria. Sin `--provider` responde `DEFAULT_PROVIDER` (Gemini, elegido por la evaluación) y, si falla, entra `FALLBACK_PROVIDER` (NVIDIA NIM); con `--provider X` se usa solo X:
 
 ```bash
 uv run --env-file .env python scripts/ask.py --provider nvidia_nim
-uv run --env-file .env python scripts/ask.py --provider gemini --pause 5 "¿Cuánto vale un Toyota Camry 2018 automático con 80,000 km?"
+uv run --env-file .env python scripts/ask.py --provider gemini --pause 10 "¿Cuánto vale un Toyota Camry 2018 automático con 80,000 km?"
+uv run --env-file .env python scripts/ask.py --chat
 ```
+
+Si copiaste tu `.env` antes de la fase 4, puede que todavía diga `DEFAULT_PROVIDER=nvidia_nim`: tu `.env` manda sobre los valores por defecto del código.
+
+## Evaluación: NVIDIA NIM vs Gemini
+
+```bash
+uv run --env-file .env python scripts/run_evals.py --providers nvidia_nim,gemini --repetitions 3 --pause 10
+uv run python scripts/run_evals.py --report
+```
+
+Los mismos 20 casos, el mismo prompt, temperatura configurada en 0 y 3 repeticiones por proveedor, cada proveedor solo (sin respaldo). La regla de decisión se escribió antes de correrla. Resumen (las tablas completas, la revisión manual y los ejemplos están en [`docs/EVALS.md`](docs/EVALS.md)):
+
+| Métrica | Gemini `gemini-3.5-flash-lite` | NVIDIA NIM Nemotron |
+|---|---|---|
+| Herramienta correcta | 85 % | 82 % |
+| Argumentos válidos | 78 % | 95 % |
+| Cita cuando correspondía | 100 % | 80 % |
+| "No sé" correcto (con revisión manual) | 92 % | 90 % |
+| Consistencia en 3 repeticiones | 90 % | 95 % |
+| Latencia p50 / p95 | 5.4 s / 10.5 s | 3.3 s / 13.0 s |
+| Errores de límite de uso | 0 | 0 |
+
+**Decisión:** Gemini queda por defecto y NVIDIA NIM de respaldo (empate de calidad dentro de 5 puntos, empate de confiabilidad, Gemini gana por latencia p95). Lo que los números no dicen: Nemotron inventó un año y un kilometraje una vez ("el más nuevo" → 2024, 10 km), y Gemini a veces pide una herramienta llamada `" estimate_price"` (con espacio al inicio) y no se recupera, así que algunas preguntas de precio se quedan sin respuesta. Gemini 3.5 Flash-Lite ignora la temperatura, así que su consistencia no se midió en las mismas condiciones.
 
 ### Probado en vivo y con mocks
 
 | Componente | Cómo se probó |
 |---|---|
-| NVIDIA NIM, `nvidia/nemotron-3.5-lightning-30b-a3b` | **En vivo**, 2026-11-24 (11 preguntas fijas, 5 sobre documentos) |
-| Google Gemini, `gemini-3.5-flash-lite` | **En vivo**, 2026-11-24 (11 preguntas fijas, 5 sobre documentos) |
+| NVIDIA NIM, `nvidia/nemotron-3.5-lightning-30b-a3b` | **En vivo**: 11 preguntas fijas, una conversación de 3 turnos y la evaluación (60 turnos calificados), 2026-11-25/26 |
+| Google Gemini, `gemini-3.5-flash-lite` | **En vivo**: 11 preguntas fijas, una conversación de 3 turnos y la evaluación (60 turnos calificados), 2026-11-25/26 |
+| Respaldo automático entre proveedores | **En vivo** una vez, forzado con un ID de modelo de NVIDIA que no existe (404 → respondió Gemini); todos los caminos de reintento y respaldo con mocks |
 | Embeddings `intfloat/multilingual-e5-small` + ChromaDB | **En vivo** (local): índice de los documentos reales y calibración del umbral con 20 preguntas |
-| Herramientas, citas, ciclo de function calling, factory de proveedores | Pruebas automáticas con un modelo de chat falso y clases de SDK falsas (sin red ni llaves) |
+| Herramientas, citas, agente LangGraph, memoria, reintentos y respaldo, factory de proveedores, métricas de la evaluación | Pruebas automáticas con modelos de chat falsos (que también pueden fallar a propósito), un `sleep` falso y clases de SDK falsas (sin red ni llaves) |
 | Adaptador de Chroma en las pruebas | ChromaDB real en una carpeta temporal con embeddings falsos (sin descargar el modelo) |
 
 - **Por qué Nemotron y no DeepSeek:** NVIDIA retiró el endpoint gratuito de DeepSeek. El modelo es solo `NVIDIA_MODEL_ID`, así que volver a DeepSeek no requiere cambiar código.
 - **Por qué Gemini 3.5 Flash-Lite:** el día de la prueba `gemini-3.8-flash` respondía 503 ("high demand"). Flash-Lite es gratuito, estable y soporta function calling. La página de precios de Google muestra los precios de pago de `gemini-3.8-flash` "through December 31, 2026"; conviene revisar el free tier después de esa fecha.
 - **Free tier de Gemini y tus datos:** en el free tier Google puede usar las preguntas para mejorar sus productos. No envíes datos personales.
 - **Limitación conocida:** el baseline devuelve un precio aunque la marca o el modelo no existan en los datos (los trata como faltantes), así que `estimate_price` no puede avisarle al LLM que el auto es desconocido. `search_similar_listings` sí lo dice (`total_matches = 0`).
-- **Limitación conocida (RAG):** el código garantiza que se descartan las coincidencias débiles y que se citan las fuentes, pero no que el LLM obedezca `found: false` ni que llame a `search_docs`. En la prueba en vivo, Nemotron contestó la pregunta de la CVT con su propio conocimiento, sin llamar a la herramienta. Esto se mide en la evaluación de la fase 4.
+- **Limitación conocida (RAG):** cuando el agente buscó en los documentos y no encontró nada, el propio código responde "no sé". Pero el código no puede obligar al LLM a buscar: en la evaluación, Nemotron rechazó dos preguntas de autos como "fuera de tema" sin buscar (ver `docs/EVALS.md`).
+- **Limitación conocida (anuncios):** `search_similar_listings` no reconoce nombres con acento: "Huracán" no encuentra nada y "Huracan" sí encuentra los anuncios. Se midió en la evaluación; todavía no se corrige.
