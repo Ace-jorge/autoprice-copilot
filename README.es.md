@@ -76,23 +76,23 @@ Los mismos 20 casos, el mismo prompt, temperatura configurada en 0 y 3 repeticio
 
 | Métrica | Gemini `gemini-3.5-flash-lite` | NVIDIA NIM Nemotron |
 |---|---|---|
-| Herramienta correcta | 85 % | 82 % |
-| Argumentos válidos | 78 % | 95 % |
+| Herramienta correcta | 98 % | 83 % |
+| Argumentos válidos | 100 % | 93 % |
 | Cita cuando correspondía | 100 % | 80 % |
-| "No sé" correcto (con revisión manual) | 92 % | 90 % |
-| Consistencia en 3 repeticiones | 90 % | 95 % |
-| Latencia p50 / p95 | 5.4 s / 10.5 s | 3.3 s / 13.0 s |
+| "No sé" correcto (con revisión manual) | 97 % | 95 % |
+| Consistencia en 3 repeticiones | 90 % | 90 % |
+| Latencia p50 / p95 | 5.9 s / 10.3 s | 3.6 s / 10.1 s |
 | Errores de límite de uso | 0 | 0 |
 
-**Decisión:** Gemini queda por defecto y NVIDIA NIM de respaldo (empate de calidad dentro de 5 puntos, empate de confiabilidad, Gemini gana por latencia p95). Lo que los números no dicen: Nemotron inventó un año y un kilometraje una vez ("el más nuevo" → 2024, 10 km), y Gemini a veces pide una herramienta llamada `" estimate_price"` (con espacio al inicio) y no se recupera, así que algunas preguntas de precio se quedan sin respuesta. Gemini 3.5 Flash-Lite ignora la temperatura, así que su consistencia no se midió en las mismas condiciones.
+**Decisión:** Gemini queda por defecto y NVIDIA NIM de respaldo, porque Gemini gana en calidad por más de 5 puntos (97.5 % contra 89.2 %). Lo que los números no dicen: en un caso Nemotron inventó un año y un kilometraje, en las 3 repeticiones ("el más nuevo" → 2024, 10 km), y rechazó algunas preguntas de autos como "fuera de tema". Gemini 3.5 Flash-Lite ignora la temperatura, así que su consistencia no se midió en las mismas condiciones. La primera corrida encontró dos bugs de código: no se ejecutaban las herramientas cuyo nombre llegaba con un espacio al inicio (lo mandaba Gemini), y los nombres con acento como "Huracán" no encontraban anuncios. Se arreglaron los dos y la evaluación se repitió; la corrida 1 está archivada en `evals/results/run-1/`.
 
 ### Probado en vivo y con mocks
 
 | Componente | Cómo se probó |
 |---|---|
-| NVIDIA NIM, `nvidia/nemotron-3.5-lightning-30b-a3b` | **En vivo**: 11 preguntas fijas, una conversación de 3 turnos y la evaluación (60 turnos calificados), 2026-11-25/26 |
-| Google Gemini, `gemini-3.5-flash-lite` | **En vivo**: 11 preguntas fijas, una conversación de 3 turnos y la evaluación (60 turnos calificados), 2026-11-25/26 |
-| Respaldo automático entre proveedores | **En vivo** una vez, forzado con un ID de modelo de NVIDIA que no existe (404 → respondió Gemini); todos los caminos de reintento y respaldo con mocks |
+| NVIDIA NIM, `nvidia/nemotron-3.5-lightning-30b-a3b` | **En vivo**: 11 preguntas fijas, una conversación de 3 turnos y dos corridas de la evaluación (60 turnos calificados cada una), 2026-11-25/26 |
+| Google Gemini, `gemini-3.5-flash-lite` | **En vivo**: 11 preguntas fijas, una conversación de 3 turnos y dos corridas de la evaluación (60 turnos calificados cada una), 2026-11-25/26 |
+| Respaldo automático entre proveedores | **En vivo** en una prueba forzada: un ID de modelo de NVIDIA que no existe dio 404 y respondió Gemini. Todos los caminos de reintento y respaldo también se prueban con mocks |
 | Embeddings `intfloat/multilingual-e5-small` + ChromaDB | **En vivo** (local): índice de los documentos reales y calibración del umbral con 20 preguntas |
 | Herramientas, citas, agente LangGraph, memoria, reintentos y respaldo, factory de proveedores, métricas de la evaluación | Pruebas automáticas con modelos de chat falsos (que también pueden fallar a propósito), un `sleep` falso y clases de SDK falsas (sin red ni llaves) |
 | Adaptador de Chroma en las pruebas | ChromaDB real en una carpeta temporal con embeddings falsos (sin descargar el modelo) |
@@ -102,4 +102,3 @@ Los mismos 20 casos, el mismo prompt, temperatura configurada en 0 y 3 repeticio
 - **Free tier de Gemini y tus datos:** en el free tier Google puede usar las preguntas para mejorar sus productos. No envíes datos personales.
 - **Limitación conocida:** el baseline devuelve un precio aunque la marca o el modelo no existan en los datos (los trata como faltantes), así que `estimate_price` no puede avisarle al LLM que el auto es desconocido. `search_similar_listings` sí lo dice (`total_matches = 0`).
 - **Limitación conocida (RAG):** cuando el agente buscó en los documentos y no encontró nada, el propio código responde "no sé". Pero el código no puede obligar al LLM a buscar: en la evaluación, Nemotron rechazó dos preguntas de autos como "fuera de tema" sin buscar (ver `docs/EVALS.md`).
-- **Limitación conocida (anuncios):** `search_similar_listings` no reconoce nombres con acento: "Huracán" no encuentra nada y "Huracan" sí encuentra los anuncios. Se midió en la evaluación; todavía no se corrige.

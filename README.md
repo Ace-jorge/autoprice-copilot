@@ -76,23 +76,23 @@ Same 20 cases, same prompt, temperature set to 0 and 3 repetitions per provider,
 
 | Metric | Gemini `gemini-3.5-flash-lite` | NVIDIA NIM Nemotron |
 |---|---|---|
-| Right tool | 85 % | 82 % |
-| Valid tool arguments | 78 % | 95 % |
+| Right tool | 98 % | 83 % |
+| Valid tool arguments | 100 % | 93 % |
 | Cited when required | 100 % | 80 % |
-| Right "I don't know" (after manual review) | 92 % | 90 % |
-| Consistency over 3 repetitions | 90 % | 95 % |
-| Latency p50 / p95 | 5.4 s / 10.5 s | 3.3 s / 13.0 s |
+| Right "I don't know" (after manual review) | 97 % | 95 % |
+| Consistency over 3 repetitions | 90 % | 90 % |
+| Latency p50 / p95 | 5.9 s / 10.3 s | 3.6 s / 10.1 s |
 | Rate-limit errors | 0 | 0 |
 
-**Decision:** Gemini is the default and NVIDIA NIM the fallback (quality tie within 5 points, reliability tie, Gemini wins on p95 latency). What the numbers hide: Nemotron invented a year and a mileage once ("the newest one" → 2024, 10 km), and Gemini sometimes asks for a tool named `" estimate_price"` (leading space) and does not recover, which leaves some price questions unanswered. Gemini 3.5 Flash-Lite ignores the temperature, so its consistency was not measured under the same conditions.
+**Decision:** Gemini is the default and NVIDIA NIM the fallback: Gemini wins on quality by more than 5 points (97.5 % vs 89.2 %). What the numbers hide: in one case Nemotron invented a year and a mileage, in all 3 repetitions ("the newest one" → 2024, 10 km), and it declined some car questions as "off topic". Gemini 3.5 Flash-Lite ignores the temperature, so its consistency was not measured under the same conditions. The first run found two code bugs (tools whose name came with a leading space, sent by Gemini, were not run; accented names like "Huracán" found no listings). Both were fixed and the evaluation was repeated; run 1 is archived in `evals/results/run-1/`.
 
 ### Tested live vs. with mocks
 
 | Component | How it was tested |
 |---|---|
-| NVIDIA NIM, `nvidia/nemotron-3.5-lightning-30b-a3b` | **Live**: 11 fixed questions, a 3-turn chat and the evaluation (60 scored turns), 2026-11-25/26 |
-| Google Gemini, `gemini-3.5-flash-lite` | **Live**: 11 fixed questions, a 3-turn chat and the evaluation (60 scored turns), 2026-11-25/26 |
-| Automatic fallback between providers | **Live** once, forced with an NVIDIA model ID that does not exist (404 → Gemini answered); every retry and fallback path with mocks |
+| NVIDIA NIM, `nvidia/nemotron-3.5-lightning-30b-a3b` | **Live**: 11 fixed questions, a 3-turn chat and two evaluation runs (60 scored turns each), 2026-11-25/26 |
+| Google Gemini, `gemini-3.5-flash-lite` | **Live**: 11 fixed questions, a 3-turn chat and two evaluation runs (60 scored turns each), 2026-11-25/26 |
+| Automatic fallback between providers | **Live** in one forced test: an NVIDIA model ID that does not exist gave a 404 and Gemini answered. Every retry and fallback path is also tested with mocks |
 | Embeddings `intfloat/multilingual-e5-small` + ChromaDB | **Live** (local): index of the real documents and threshold calibration with 20 questions |
 | Tools, citations, LangGraph agent, memory, retries and fallback, provider factory, evaluation metrics | Automated tests with fake chat models (that can also fail on purpose), a fake `sleep` and fake SDK classes (no network, no keys) |
 | Chroma adapter in tests | Real ChromaDB in a temporary folder with fake embeddings (no model download) |
@@ -102,4 +102,3 @@ Same 20 cases, same prompt, temperature set to 0 and 3 repetitions per provider,
 - **Gemini free tier and your data:** on the free tier Google may use prompts to improve its products. Do not send personal data.
 - **Known limitation:** the baseline returns a price even for a make or model it never saw (it treats them as missing), so `estimate_price` cannot tell the LLM that a car is unknown. `search_similar_listings` does say so (`total_matches = 0`).
 - **Known limitation (RAG):** when the agent searched the documents and found nothing, the code answers "I don't know" itself. But the code cannot force the LLM to search: in the evaluation Nemotron declined two car questions as "off topic" without searching (see `docs/EVALS.md`).
-- **Known limitation (listings):** `search_similar_listings` does not match accented names: "Huracán" finds nothing, "Huracan" finds the listings. Measured in the evaluation, not fixed yet.
