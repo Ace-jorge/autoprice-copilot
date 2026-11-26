@@ -52,3 +52,42 @@ No se encontraron violaciones a las reglas de dependencia, riesgos de seguridad,
 - **D1 (Pregunta 2 con servidor `pending`):** Coincido con la recomendación **(a) + (b)** del desarrollador: repetir solo la pregunta 2 para confirmar en vivo `search_similar_listings` de forma directa (sin borrar la primera corrida ni quitar el aviso de limitación del arranque en `-p`). Mantener la carga perezosa fuera de alcance en la fase 5.
 - **D2 (Bug "CX-5" ↔ "CX-30 2.5" en `tools/listings.py`):** De acuerdo en no tocarlo en la fase 5 y dejarlo registrado como pendiente conocido de la lógica de fase 2.
 - **Verificación del coordinador:** correr `HF_HUB_OFFLINE=1 uv run pytest` completo (incluyendo `test_mcp_server.py` y `test_mcp_stdio.py`), revisar los checks del CI y comprobar que la descripción del PR #5 no tenga rutas locales ni secretos y liste la documentación del flujo.
+
+
+---
+
+## Ronda 2
+
+> Revisor: Antigravity.
+> Commits revisados desde la ronda 1 (`ec8e3a6..92eaef3`, 5 commits): `a8dae31`, `cbdcf72`, `9165b28`, `e25abf9`, `92eaef3`.
+> Documentos y archivos revisados: `docs/flujo/fase-5/06-veredicto.md` (ronda 1), `docs/flujo/fase-5/04-implementacion.md` (sección Ronda 2), `tests/test_tools_toolbox.py`, `pyproject.toml`, `README.md`, `README.es.md` y `docs/explicaciones/fase-5.md`.
+
+### Verificación local (ronda 2)
+
+- `uv run ruff check .` → **All checks passed!**
+- `uv run ruff format --check .` → **82 files already formatted**
+- `uv run lint-imports` → **22 kept, 0 broken**
+- `HF_HUB_OFFLINE=1 uv run pytest tests/test_tools_toolbox.py -v` → **7 passed in 2.75s**
+- Escaneo del diff `ec8e3a6..HEAD` buscando secretos o rutas locales: sin fugas (única coincidencia: el texto descriptivo de la ronda 1 de este mismo archivo).
+- Cumplimiento de las 7 instrucciones de `06-veredicto.md`:
+  1. `tests/test_tools_toolbox.py:39-78`: reemplaza la prueba por dos (`test_toolbox_search_similar_listings_returns_at_most_the_configured_limit` y `test_toolbox_search_similar_listings_uses_configured_year_window` parametrizada) sobre 3 `CarListing` construidos (`CIVICS`: dos de 2019 y uno de 2021). Falla tanto si se ignora `limit` o `year_window` como si se intercambian.
+  2. `04-implementacion.md:303-319`: evidencia del fallo temporal al fijar `limit=100` y `year_window=100`, con el código restaurado.
+  3. `pyproject.toml:395-396`: `forbidden_modules = ["mcp", "mcp_types"]` con ruptura comprobada en `04-implementacion.md:325-332` y 22 contratos en verde.
+  4. `04-implementacion.md:336-372`: repetición única de la pregunta 2 con `ANTHROPIC_API_KEY` verificada ausente y `apiKeySource: "none"`, conservando la primera corrida y corrigiendo la causa real de H1 a partir de los logs de MCP de Claude Code (`CONNECT_TIMEOUT ... timed out after 30000ms`).
+  5. `README.md:90-92`, `README.es.md:90-92` y `docs/explicaciones/fase-5.md:145,177`: actualizan la causa real del timeout de 30 s (2 de 6 corridas) y documentan el problema conocido `"CX-5"` ↔ `"CX-30 2.5 ..."` de la fase 2. La corrección en `docs/explicaciones/fase-5.md` es acertada para no dejar una explicación incorrecta en el material de entrevista.
+  6. `04-implementacion.md`: sección Ronda 2 agregada sin reescribir la ronda 1.
+  7. Historial limpio en la misma rama `fase-5-mcp` con Conventional Commits y sin *force push*.
+
+### Bloqueantes
+
+Ninguno.
+
+### Recomendados
+
+Ninguno.
+
+### Opcionales
+
+- **Nota para el coordinador sobre D3 (`MCP_TIMEOUT`) y cierre del PR:**
+  - El desarrollador hizo bien en no documentar `MCP_TIMEOUT` sin haberlo probado y en no hacer una corrida adicional sin autorización. A mi juicio no es necesario abrir otra ronda por esto: el README y la explicación ya reflejan con precisión la limitación de arranque (~24–27 s frente al timeout de 30 s) y el pendiente de optimizar el arranque ya está registrado; queda a criterio del coordinador si quiere cerrar la fase 5 tal cual o autorizar una única prueba con `MCP_TIMEOUT`.
+  - Pendiente de verificación por el coordinador (fuera del sandbox del revisor): `HF_HUB_OFFLINE=1 uv run pytest` completo (**388 passed**), checks del CI en verde sobre el último commit, y confirmar que la descripción del PR #5 incluya la ronda 2 y los archivos `05` y `06`.
