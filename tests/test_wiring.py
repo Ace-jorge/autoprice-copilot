@@ -241,3 +241,8 @@ def test_retry_policy_comes_from_settings() -> None:
         1.0,
         8.0,
     )
+
+
+def test_build_agent_with_an_empty_provider_list_fails(agent_parts: list[str]) -> None:
+    with pytest.raises(ValueError, match="at least one provider"):
+        build_agent(Settings(), providers=[])

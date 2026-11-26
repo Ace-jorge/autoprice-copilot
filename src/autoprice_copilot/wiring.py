@@ -100,9 +100,12 @@ def build_agent(
 
     Passing ``providers=["gemini"]`` gives that provider alone, without fallback: the
     evaluation needs it so one provider's metrics never include the other's answers.
-    Raises ``ProviderNotConfiguredError`` at startup if a provider's key or model is missing.
+    Raises ``ProviderNotConfiguredError`` at startup if a provider's key or model is missing,
+    and ``ValueError`` for an empty ``providers`` list.
     """
-    names = list(providers) if providers else default_providers(settings)
+    if providers is not None and not providers:
+        raise ValueError("build_agent needs at least one provider, or None for the defaults")
+    names = list(providers) if providers is not None else default_providers(settings)
     chat_models = []
     for position, name in enumerate(names):
         try:
