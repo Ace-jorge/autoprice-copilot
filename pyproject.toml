@@ -143,13 +143,14 @@ forbidden_modules = [
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
-name = "tool logic and models do not depend on LangChain (reused by MCP later)"
+name = "tool logic, models and toolbox do not depend on LangChain (reused by MCP)"
 type = "forbidden"
 source_modules = [
     "autoprice_copilot.tools.pricing",
     "autoprice_copilot.tools.listings",
     "autoprice_copilot.tools.docs",
     "autoprice_copilot.tools.models",
+    "autoprice_copilot.tools.toolbox",
 ]
 forbidden_modules = ["langchain_core"]
 
@@ -165,6 +166,7 @@ source_modules = [
     "autoprice_copilot.tools",
     "autoprice_copilot.agent",
     "autoprice_copilot.wiring",
+    "autoprice_copilot.mcp_server",
     "autoprice_copilot.evals",
     "autoprice_copilot.pricing.base",
     "autoprice_copilot.pricing.radar",
@@ -185,6 +187,7 @@ source_modules = [
     "autoprice_copilot.tools",
     "autoprice_copilot.agent",
     "autoprice_copilot.wiring",
+    "autoprice_copilot.mcp_server",
     "autoprice_copilot.evals",
 ]
 forbidden_modules = ["datasets"]
@@ -202,6 +205,7 @@ source_modules = [
     "autoprice_copilot.tools",
     "autoprice_copilot.agent",
     "autoprice_copilot.wiring",
+    "autoprice_copilot.mcp_server",
     "autoprice_copilot.evals",
     "autoprice_copilot.providers.factory",
     "autoprice_copilot.providers.errors",
@@ -222,6 +226,7 @@ source_modules = [
     "autoprice_copilot.tools",
     "autoprice_copilot.agent",
     "autoprice_copilot.wiring",
+    "autoprice_copilot.mcp_server",
     "autoprice_copilot.evals",
     "autoprice_copilot.providers.factory",
     "autoprice_copilot.providers.errors",
@@ -242,6 +247,7 @@ source_modules = [
     "autoprice_copilot.tools",
     "autoprice_copilot.agent",
     "autoprice_copilot.wiring",
+    "autoprice_copilot.mcp_server",
     "autoprice_copilot.evals",
     "autoprice_copilot.rag.base",
     "autoprice_copilot.rag.documents",
@@ -262,6 +268,7 @@ source_modules = [
     "autoprice_copilot.tools",
     "autoprice_copilot.agent",
     "autoprice_copilot.wiring",
+    "autoprice_copilot.mcp_server",
     "autoprice_copilot.evals",
     "autoprice_copilot.rag.base",
     "autoprice_copilot.rag.documents",
@@ -282,6 +289,7 @@ source_modules = [
     "autoprice_copilot.rag",
     "autoprice_copilot.tools",
     "autoprice_copilot.wiring",
+    "autoprice_copilot.mcp_server",
     "autoprice_copilot.evals",
 ]
 forbidden_modules = ["langgraph"]
@@ -300,6 +308,7 @@ source_modules = [
     "autoprice_copilot.tools",
     "autoprice_copilot.agent",
     "autoprice_copilot.wiring",
+    "autoprice_copilot.mcp_server",
     "autoprice_copilot.evals.records",
     "autoprice_copilot.evals.scoring",
     "autoprice_copilot.evals.report",
@@ -334,5 +343,69 @@ source_modules = [
     "autoprice_copilot.tools",
     "autoprice_copilot.agent",
     "autoprice_copilot.wiring",
+    "autoprice_copilot.mcp_server",
 ]
 forbidden_modules = ["autoprice_copilot.evals"]
+
+[[tool.importlinter.contracts]]
+# mcp_server -> tools.models -> pricing.base / rag.base and __main__ -> wiring are
+# legitimate chains, so only direct imports count.
+name = "mcp_server is an entry layer: no data, pricing, rag, providers or evals"
+type = "forbidden"
+source_modules = ["autoprice_copilot.mcp_server"]
+forbidden_modules = [
+    "autoprice_copilot.data",
+    "autoprice_copilot.pricing",
+    "autoprice_copilot.rag",
+    "autoprice_copilot.providers",
+    "autoprice_copilot.evals",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+# Only the entry point composes the pieces, so create_server can be tested with doubles.
+name = "the MCP server module does not import wiring"
+type = "forbidden"
+source_modules = ["autoprice_copilot.mcp_server.server"]
+forbidden_modules = ["autoprice_copilot.wiring"]
+
+[[tool.importlinter.contracts]]
+# Strict on purpose (indirect imports count too): the MCP path must not reach LangChain.
+name = "the MCP server module does not depend on LangChain or LangGraph"
+type = "forbidden"
+source_modules = ["autoprice_copilot.mcp_server.server"]
+forbidden_modules = ["langchain_core", "langgraph"]
+
+[[tool.importlinter.contracts]]
+name = "mcp (the MCP SDK) is imported only by mcp_server"
+type = "forbidden"
+source_modules = [
+    "autoprice_copilot.schema",
+    "autoprice_copilot.config",
+    "autoprice_copilot.data",
+    "autoprice_copilot.pricing",
+    "autoprice_copilot.providers",
+    "autoprice_copilot.rag",
+    "autoprice_copilot.tools",
+    "autoprice_copilot.agent",
+    "autoprice_copilot.wiring",
+    "autoprice_copilot.evals",
+]
+forbidden_modules = ["mcp"]
+
+[[tool.importlinter.contracts]]
+name = "nothing else in the package imports mcp_server"
+type = "forbidden"
+source_modules = [
+    "autoprice_copilot.schema",
+    "autoprice_copilot.config",
+    "autoprice_copilot.data",
+    "autoprice_copilot.pricing",
+    "autoprice_copilot.providers",
+    "autoprice_copilot.rag",
+    "autoprice_copilot.tools",
+    "autoprice_copilot.agent",
+    "autoprice_copilot.wiring",
+    "autoprice_copilot.evals",
+]
+forbidden_modules = ["autoprice_copilot.mcp_server"]
