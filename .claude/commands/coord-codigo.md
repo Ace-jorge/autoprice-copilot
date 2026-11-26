@@ -10,6 +10,7 @@ Revisa el código de la **fase $0**:
    - El diff (`git diff main...<rama>` o `gh pr diff`)
    - El estado del CI (`gh pr checks`)
    - Que la descripción del PR esté completa y sin rutas locales ni secretos
+   - Que los hallazgos fuera del alcance de la fase estén registrados como issues de GitHub (`gh issue list`) y enlazados en el PR, según la regla de `CLAUDE.md`. Si faltan, inclúyelo en el veredicto como instrucción para el desarrollador.
 3. Corre `uv run pytest`, `uv run ruff check .` y `uv run lint-imports` (si ya existen los contratos).
 4. Escribe `docs/flujo/fase-$0/06-veredicto.md` con el formato de tus instrucciones e incluye el número del PR y el estado del CI.
    - **No apruebes un PR con el CI en rojo.**
