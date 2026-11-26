@@ -13,6 +13,7 @@ dependencies = [
     "langchain-google-genai>=4.5.2",
     "langchain-nvidia-ai-endpoints>=1.5.0",
     "langgraph>=1.2.24",
+    "mcp>=2.3.0",
     "numpy>=2.4.6",
     "pandas>=3.1.1",
     "pyarrow>=26.0.1",
