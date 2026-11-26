@@ -37,4 +37,5 @@ La arquitectura, las reglas de dependencia y los principios (KISS, DRY, YAGNI, S
 - Nunca hagas `git push --force` ni reescribas el historial. Solo se borra una rama cuando su PR ya está mergeado (`gh pr merge --delete-branch`).
 - En documentos, PRs y commits usa `<ruta-al-repo>`, nunca rutas locales de la computadora del usuario.
 - Una fase a la vez. No se adelanta trabajo de fases futuras.
+- Si se encuentra un bug o una mejora que queda **fuera del alcance de la fase**, se registra como issue de GitHub (`gh issue create`, con la etiqueta `bug` o `enhancement`) y se enlaza desde el PR en "Known issues". Solo el PR que lo arregle usa `Fixes #N`. Lo que sí es de la fase se corrige en el mismo PR, sin issue.
 - Las explicaciones para el usuario van en español sencillo: está aprendiendo AI engineering y tiene que poder defender el proyecto en una entrevista.
