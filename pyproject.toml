@@ -51,7 +51,8 @@ select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra --import-mode=importlib"
+# --durations shows the slowest tests in CI logs (the stdio subprocess test among them).
+addopts = "-ra --import-mode=importlib --durations=5"
 # Lets tests import shared test doubles with `from fakes import ...`.
 pythonpath = ["tests"]
 
