@@ -2,6 +2,7 @@
 
 import re
 import statistics
+import unicodedata
 from collections.abc import Sequence
 
 from autoprice_copilot.schema import CarListing
@@ -45,8 +46,12 @@ def search_similar_listings(
 
 
 def _tokens(text: str) -> set[str]:
-    """Whole words, so "RS" does not match "Versa" and "F-150" matches "F 150"."""
-    return set(_TOKEN.findall(text.lower()))
+    """Whole words without accents, so "RS" does not match "Versa", "F-150" matches "F 150"
+    and "Huracán" matches "Huracan" (without this, "á" would split it into "hurac" + "n").
+    """
+    decomposed = unicodedata.normalize("NFKD", text.lower())
+    without_accents = "".join(char for char in decomposed if not unicodedata.combining(char))
+    return set(_TOKEN.findall(without_accents))
 
 
 def _distance(listing: CarListing, request: SimilarListingsInput) -> tuple[int, int]:
