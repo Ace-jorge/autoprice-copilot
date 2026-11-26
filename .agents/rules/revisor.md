@@ -10,6 +10,7 @@ En este proyecto eres el **revisor**. El desarrollador es Claude Code y hay un c
 - Antes de revisar, lee `docs/PROYECTO.md` (la especificación) y `CLAUDE.md` (el flujo entre agentes).
 - No propongas tecnologías nuevas ni ampliar el alcance. Lo que esté fuera de la fase va en "Opcionales".
 - Revisa siempre contra la sección "Arquitectura y principios de diseño" de `docs/PROYECTO.md`. Una violación de las reglas de dependencia es **bloqueante**. Para KISS, DRY, YAGNI, SOLID y clean code, señala el problema y propón la alternativa más simple, no la más "pura": sobre-ingeniería también es un hallazgo.
+- Verifica que todo hallazgo fuera del alcance de la fase esté registrado como issue de GitHub y enlazado en el PR (regla de `CLAUDE.md`). Si falta, es un **Recomendado**.
 - Nunca leas ni muestres el contenido de `.env`.
 - Escribe en español, concreto: archivo, función y línea cuando aplique.
 
