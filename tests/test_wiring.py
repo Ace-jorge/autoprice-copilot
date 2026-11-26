@@ -223,9 +223,9 @@ def test_build_agent_with_explicit_providers_has_no_fallback(agent_parts: list[s
 def test_fallback_without_key_fails_at_startup_saying_how_to_turn_it_off(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(nvidia_nim, "ChatNVIDIA", RecordingChatModel)
+    monkeypatch.setattr(gemini, "ChatGoogleGenerativeAI", RecordingChatModel)
     monkeypatch.setattr(wiring, "build_tools", lambda settings: [])
-    settings = Settings(nvidia_api_key="k", nvidia_model_id="nvidia/fake")
+    settings = Settings(google_api_key="k", gemini_model_id="gemini-fake")
 
     with pytest.raises(ProviderNotConfiguredError, match="FALLBACK_PROVIDER=none"):
         build_agent(settings)

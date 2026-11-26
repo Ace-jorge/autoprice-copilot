@@ -23,7 +23,7 @@ def test_settings_have_defaults_when_environment_is_empty(clean_env: pytest.Monk
     assert settings.price_model == "baseline"
     assert settings.listings_dir == Path("data/listings")
     assert settings.price_model_path == Path("data/models/baseline_price_model.joblib")
-    assert settings.default_provider == "nvidia_nim"
+    assert settings.default_provider == "gemini"
     assert settings.nvidia_api_key is None
     assert settings.nvidia_model_id is None
     assert settings.nvidia_base_url == "https://integrate.api.nvidia.com/v1"
@@ -31,7 +31,7 @@ def test_settings_have_defaults_when_environment_is_empty(clean_env: pytest.Monk
     assert settings.gemini_model_id is None
     assert settings.llm_temperature == 0.0
     assert settings.nvidia_enable_thinking is False
-    assert settings.fallback_provider == "gemini"
+    assert settings.fallback_provider == "nvidia_nim"
     assert settings.llm_max_attempts == 3
     assert settings.llm_retry_initial_seconds == 2.0
     assert settings.llm_retry_max_seconds == 30.0
@@ -180,7 +180,7 @@ def test_agent_resilience_settings_are_read_from_environment(
 def test_fallback_equal_to_default_provider_says_what_to_set(
     clean_env: pytest.MonkeyPatch,
 ) -> None:
-    clean_env.setenv("DEFAULT_PROVIDER", "gemini")
+    clean_env.setenv("DEFAULT_PROVIDER", "nvidia_nim")
 
     with pytest.raises(
         ValidationError, match="set FALLBACK_PROVIDER to another provider or to 'none'"

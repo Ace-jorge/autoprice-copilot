@@ -31,7 +31,8 @@ class Settings(BaseSettings):
     listings_dir: Path = Path("data/listings")
     price_model_path: Path = Path("data/models/baseline_price_model.joblib")
 
-    default_provider: ProviderName = "nvidia_nim"
+    # Chosen by the phase 4 evaluation (docs/EVALS.md, "Decisión"); NVIDIA NIM is the fallback.
+    default_provider: ProviderName = "gemini"
     nvidia_api_key: SecretStr | None = None
     nvidia_model_id: str | None = None
     nvidia_base_url: str = "https://integrate.api.nvidia.com/v1"
@@ -42,7 +43,7 @@ class Settings(BaseSettings):
     nvidia_enable_thinking: bool = False
 
     # Agent resilience: retries per provider and call, exponential waits, then the fallback.
-    fallback_provider: FallbackProviderName = "gemini"
+    fallback_provider: FallbackProviderName = "nvidia_nim"
     llm_max_attempts: int = Field(default=3, ge=1, le=10)
     llm_retry_initial_seconds: float = Field(default=2.0, ge=0.0, le=60.0)
     llm_retry_max_seconds: float = Field(default=30.0, ge=0.0, le=300.0)
