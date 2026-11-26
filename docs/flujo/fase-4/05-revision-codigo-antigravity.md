@@ -74,3 +74,43 @@ Ninguno.
   2. Confirmar la participación del usuario en la revisión de calidad del español en `docs/EVALS.md:437-446` (duda 2b de `03-decision.md`).
   3. Decidir qué hacer con las dudas de `04-implementacion.md` sección 8 (`" estimate_price"` de Gemini, acento en `search_similar_listings` y los 8 turnos faltantes de `nvidia_nim-thinking` 52/60). Por consistencia metodológica de esta fase, coincido con el desarrollador en no tocar el comportamiento medido aquí y dejar los dos fixes para una fase siguiente (o en una corrida completa aparte si se decide aplicarlos).
   4. Incluir `05-revision-codigo-antigravity.md` y `06-veredicto.md` en el PR antes del merge.
+
+
+---
+
+## Ronda 2 (revisión de correcciones de `06-veredicto.md`, ronda 1)
+
+> Revisor: Antigravity. Rama revisada: `fase-4-agente` (cabeza `025b848`, 10 commits nuevos sobre `54d99af`, sin reescribir el historial).
+> Diff inspeccionado línea por línea: `git diff 54d99af..HEAD` (`src/`, `tests/`, `evals/results/run-1/README.md`, `docs/EVALS.md`, `docs/explicaciones/fase-4.md`, `README.md`, `README.es.md` y `docs/flujo/fase-4/04-implementacion.md`).
+
+### Verificación local ejecutada
+
+- `HF_HUB_OFFLINE=1 uv run pytest` → **358 passed** (346 → 358, +12 pruebas de regresión y cobertura).
+- `$env:HF_HUB_OFFLINE = "1"; $env:DEFAULT_PROVIDER = "nvidia_nim"; uv run pytest tests/test_providers.py tests/test_evals_records.py -q` → **20 passed**.
+- `uv run ruff check .` → **All checks passed!**
+- `uv run ruff format --check .` → **72 files already formatted**.
+- `uv run lint-imports` → **17 kept, 0 broken**.
+- Reproducibilidad de `docs/EVALS.md`: regeneré `render_report` en memoria sobre `evals/results/*.jsonl` (120 registros, todos con `system_prompt_version == "c261f27c47a9"`) y coincide byte a byte con `docs/EVALS.md`.
+- Evidencia del arreglo 1 en `evals/results/gemini.jsonl`: verifiqué directamente las **6 llamadas** con nombre `" estimate_price"` (3 en `precio-cx5-millas` y 3 en `moneda-huracan-pesos`), las 6 con `status == "answered"`.
+- Aritmética de `docs/EVALS.md`: los conteos de "Turnos para revisión manual" (8 marcados: 3 de `gemini` + 5 de `nvidia_nim`; 6 corregidos + 2 confirmados) y las 3 correcciones adicionales (`memoria-seguro-obligatorio`, reps 1–3) cuadran con las tablas y con la regla de decisión (97.5 % vs 89.2 %, diferencia de 8.3 puntos).
+- Secretos y rutas locales: `git grep` sobre `evals/results/`, `src/`, `README*`, `docs/EVALS.md` y `docs/explicaciones/fase-4.md` sin coincidencias indebidas.
+
+### Cumplimiento de las instrucciones de `06-veredicto.md` (ronda 1)
+
+Todas las instrucciones aplicables (1 a 14) se cumplieron de forma limpia y acotada:
+- **Bugs de código (1–2):** `_run_tool_call`, `_is_docs_not_found`, `citations.collect_sources` y `scoring.tool_set` normalizan espacios al buscar/comparar preservando el nombre original en `ToolMessage` y `ToolCallRecord`; `tools/listings.py:_tokens` quita acentos antes del regex. Ambos con pruebas de regresión.
+- **Medidor y reporte (3, 10):** `score_turn` excluye turnos no respondidos del denominador de moneda y reporta `currency_unanswered`; `render_report` rechaza mezclar `system_prompt_version` entre columnas.
+- **Corrida 1 archivada y corrida 2 completa (4–7):** `evals/results/run-1/` conserva los JSONL anteriores con su `README.md`; la corrida 2 corrió con el mismo prompt (`c261f27c47a9`), sin la variante `thinking` incompleta, con las calificaciones de español confirmadas por el usuario y con `docs/EVALS.md`, `docs/explicaciones/fase-4.md` y ambos `README` actualizados.
+- **Observaciones de ronda 1 (8–12):** R1, R2, R3 (`UNPARSED_ARGUMENTS_ERROR` compartida), R4, O1 (`normalize` sin espacio final), O2 (`build_agent` rechaza `providers=[]`) y O3 (docstring de `AgentState`) resueltas y probadas.
+
+### Bloqueantes
+
+Ninguno.
+
+### Recomendados
+
+Ninguno.
+
+### Opcionales
+
+Ninguno en el código. Queda solo para el coordinador en `/coord-codigo 4`: confirmar con `gh` la descripción actualizada del PR #4 (instrucción 15) y el CI en verde en Python 3.11 y 3.12, y pedir incluir la ronda 2 de `05-revision-codigo-antigravity.md` y `06-veredicto.md` en el PR antes del merge.

@@ -128,3 +128,56 @@ Verifiqué también:
 - Advertir en `estimate_price` cuando la marca o el modelo no están en los datos (limitación C3 del baseline).
 - Cambiar `RAG_MIN_SCORE`, `RAG_TOP_K`, el modelo de embeddings o `data_docs/`.
 - MCP (fase 5), otros proveedores (fase 6), API, Streamlit y Docker (fase 7).
+
+## Ronda 2 (2026-11-26)
+
+### 1. Veredicto
+
+**APROBADO**
+
+Se cumplieron las 15 instrucciones de la ronda 1, con commits pequeños y sin reescribir el historial. Lo más importante:
+
+- **Los dos bugs están arreglados con pruebas de regresión** y se comprobaron **en vivo**. Las 6 llamadas `" estimate_price"` de Gemini en la corrida 2 se ejecutaron y sus 6 turnos terminaron en `answered`. Lo verifiqué contando en `evals/results/gemini.jsonl`. `comparacion-huracan-2020` encontró anuncios en los 6 turnos.
+- **El desarrollador hizo bien en extender el arreglo de espacios** a los otros dos lugares que comparan el nombre (`_is_docs_not_found` y `collect_sources`). Era la misma corrección, y sin ella un `" search_docs"` se habría ejecutado sin citar sus fuentes ni pasar por el "no sé" del código. Es la lectura correcta de la instrucción, no alcance nuevo.
+- **La corrida se repitió en las mismas condiciones.** Los 120 registros tienen el prompt `c261f27c47a9` (verificado con `grep`). La corrida 1 está archivada con su `README.md`, el reporte ya no la lee y la variante `thinking` incompleta se quitó del reporte en vez de mezclarse.
+- **La decisión se tomó con la misma regla, sin moverla:** Gemini 97.5 % contra NVIDIA 89.2 % en el paso 1. Las correcciones manuales no cambian ni el ganador ni el paso. Gemini queda por defecto y NVIDIA de respaldo.
+- **El español lo confirmó el usuario**, como pedía la duda 2b.
+
+Una decisión que acepto: la normalización de acentos (3 líneas con `unicodedata`) queda repetida en `tools/listings.py` y `evals/scoring.py`. Juntarlas obligaría a crear un módulo compartido entre `tools/` y `evals/` para 3 líneas. La spec lo dice claro: "duplicar 3 líneas es mejor que una abstracción confusa".
+
+### 2. PR, CI y verificación local
+
+| Qué | Resultado |
+|---|---|
+| PR | **#4** `fase-4-agente` → `main`, abierto, cabeza `025b848` (10 commits nuevos sobre `54d99af`) |
+| CI del PR (`gh pr checks 4`) | **Verde**: "Lint and tests" en Python 3.11 y 3.12, `pass` en las dos ejecuciones |
+| `HF_HUB_OFFLINE=1 uv run pytest` (local) | **358 passed** |
+| `uv run ruff check .` | All checks passed! |
+| `uv run ruff format --check .` | 72 files already formatted |
+| `uv run lint-imports` | **17 kept, 0 broken** |
+| Descripción del PR | Actualizada con la sección "Ronda 2", los resultados de la corrida 2, el aviso del `.env` viejo y `05`/`06` en "Documentación del flujo". Sin rutas locales ni secretos. Detalle menor: no lista `02-revision-antigravity.md` (instrucción 2). |
+| Resultados en git | `evals/results/{gemini,nvidia_nim}.jsonl` (corrida 2) y `evals/results/run-1/` (corrida 1 + `README.md`). El JSONL parcial de `thinking` de la corrida 2 no está en git. |
+| Pendiente en la rama | `05-revision-codigo-antigravity.md` (ronda 2) y este `06-veredicto.md` (ronda 2) todavía no tienen commit (instrucción 1) |
+
+### 3. Observaciones del revisor (ronda 2)
+
+| # | Observación | Decisión | Razón |
+|---|---|---|---|
+| — | Sin bloqueantes, sin recomendados y sin opcionales en el código | **Aceptada** | Coincido. Revisé el diff de `src/` de la ronda 2 línea por línea y lo que reporta el revisor (reporte reproducible, aritmética de las correcciones, 6 llamadas con espacio) cuadra con lo que verifiqué. |
+| — | Confirmar la descripción del PR, el CI y que la ronda 2 de `05` y `06` entre al PR | **Atendida** | Descripción y CI verificados arriba. La entrada de `05` y `06` va en la instrucción 1. |
+
+### 4. Instrucciones para el desarrollador
+
+1. Haz commit en la rama de `docs/flujo/fase-4/05-revision-codigo-antigravity.md` (ronda 2) y de este `06-veredicto.md` (ronda 2), por ejemplo con `docs: add phase 4 round 2 review and approval`, y súbelos al PR #4.
+2. En la descripción del PR, agrega `docs/flujo/fase-4/02-revision-antigravity.md` a "Documentación del flujo".
+3. Espera a que el CI del último commit esté en verde en Python 3.11 y 3.12. **No mergees con el CI en rojo o pendiente.**
+4. Mergea con **merge commit** y borra la rama: `gh pr merge 4 --merge --delete-branch`. Después confirma que `main` quedó con el merge y que `uv run pytest` sigue en verde.
+5. En el mensaje final al usuario, recuérdale que actualice su `.env` local. Hoy dice `DEFAULT_PROVIDER=nvidia_nim` y no define `FALLBACK_PROVIDER`, así que la app no arranca. Tiene dos opciones: copiar los valores de `.env.example` (`DEFAULT_PROVIDER=gemini`, `FALLBACK_PROVIDER=nvidia_nim`) o agregar `FALLBACK_PROVIDER=gemini` si quiere seguir con NVIDIA por defecto. Tú no lees ni editas el `.env`.
+
+### 5. Fuera de alcance
+
+- Cambios al prompt: la regla de "fuera de dominio" que hace declinar de más a NVIDIA y una regla contra inventar el año. Van en una fase siguiente, con su propia corrida.
+- Ampliar la lista de frases de "no sé".
+- Completar la variante `thinking` o activarla en el respaldo.
+- La advertencia C3 de `estimate_price` (marca o modelo que no está en los datos).
+- MCP (fase 5), otros proveedores (fase 6), API, Streamlit y Docker (fase 7).
