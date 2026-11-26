@@ -36,18 +36,46 @@ def test_toolbox_estimate_price_returns_same_result_as_tool_function(
     assert toolbox.estimate_price(request) == estimate_price(price_model, request)
 
 
-def test_toolbox_search_similar_listings_uses_configured_limit_and_year_window(
-    sample_listings: list[CarListing],
+def civic(year: int, mileage_km: int) -> CarListing:
+    return CarListing(
+        make="Honda",
+        model="Civic",
+        year=year,
+        mileage_km=mileage_km,
+        transmission="manual",
+        price=20_000.0,
+        currency="USD",
+        source="test",
+    )
+
+
+# Two 2019 Civics and one from 2021, searched from 2019: limit and year window both matter.
+CIVICS = [civic(2019, 40_000), civic(2019, 90_000), civic(2021, 30_000)]
+CIVIC_2019 = SimilarListingsInput(make="Honda", model="Civic", year=2019)
+
+
+def test_toolbox_search_similar_listings_returns_at_most_the_configured_limit() -> None:
+    toolbox = make_toolbox(CIVICS, similar_listings_limit=1, similar_listings_year_window=2)
+
+    result = toolbox.search_similar_listings(CIVIC_2019)
+
+    assert result.total_matches == 3
+    assert len(result.listings) == 1
+
+
+@pytest.mark.parametrize(("year_window", "expected_matches"), [(0, 2), (2, 3)])
+def test_toolbox_search_similar_listings_uses_configured_year_window(
+    year_window: int, expected_matches: int
 ) -> None:
-    first = sample_listings[0]
-    request = SimilarListingsInput(make=first.make, model=first.model, year=first.year)
+    toolbox = make_toolbox(
+        CIVICS, similar_listings_limit=5, similar_listings_year_window=year_window
+    )
 
-    narrow = make_toolbox(sample_listings, similar_listings_limit=1, similar_listings_year_window=0)
-    result = narrow.search_similar_listings(request)
+    result = toolbox.search_similar_listings(CIVIC_2019)
 
-    assert len(result.listings) <= 1
-    assert all(listing.year == first.year for listing in result.listings)
-    assert result.total_matches >= 1
+    assert result.total_matches == expected_matches
+    assert len(result.listings) == expected_matches
+    assert result.listings[0].year == 2019
 
 
 @pytest.mark.parametrize(("min_score", "expected_sources"), [(0.8, 1), (0.4, 2), (0.95, 0)])
