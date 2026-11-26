@@ -276,4 +276,9 @@ $ HF_HUB_OFFLINE=1 uv run pytest
 
 ## 8. CI
 
-Ver la descripción del PR: el CI de GitHub Actions corre `ruff check`, `ruff format --check`, `lint-imports` y `pytest` en Python 3.11 y 3.12. La duración de `test_mcp_stdio.py` en CI se agrega aquí cuando termine la primera ejecución.
+PR **#5** (`fase-5-mcp` → `main`). El CI de GitHub Actions corre `ruff check`, `ruff format --check`, `lint-imports` y `pytest` en Python 3.11 y 3.12, y quedó en **verde** en los dos jobs (`push` y `pull_request`).
+
+| Job | `test_mcp_stdio.py` | Total de pytest |
+|---|---|---|
+| Python 3.11 | **2.05 s** | 386 passed in 20.71 s |
+| Python 3.12 | **1.39 s** | 386 passed in 16.03 s |
