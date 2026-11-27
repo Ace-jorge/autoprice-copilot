@@ -1,11 +1,11 @@
 ---
-description: Coordinador — decide sobre el plan de una fase y la revisión de Antigravity
-argument-hint: [numero-de-fase]
+description: Coordinator — decides on a phase's plan and Antigravity's review
+argument-hint: [phase-number]
 ---
 
-Revisa la **fase $0**: lee `docs/flujo/fase-$0/01-plan.md` y `docs/flujo/fase-$0/02-revision-antigravity.md`.
+Review **phase $0**: read `docs/flujo/fase-$0/01-plan.md` and `docs/flujo/fase-$0/02-revision-antigravity.md`.
 
-- Si falta alguno de los dos, detente y dile al usuario cuál falta.
-- Si están los dos, escribe `docs/flujo/fase-$0/03-decision.md` con el formato de tus instrucciones.
+- If either is missing, stop and tell the user which one.
+- If both are there, write `docs/flujo/fase-$0/03-decision.md` (in English) in the format of your instructions.
 
-Después pasa al **modo mentor** con el usuario. Al terminar, dile: "Siguiente: `/fase-implementa $0` con el desarrollador".
+Then move to **mentor mode** with the user (in Spanish). When you finish, tell them: "Siguiente: `/fase-implementa $0` con el desarrollador".

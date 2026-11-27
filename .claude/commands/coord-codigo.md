@@ -1,19 +1,19 @@
 ---
-description: Coordinador — da el veredicto sobre el código y el PR de una fase
-argument-hint: [numero-de-fase]
+description: Coordinator — gives the verdict on a phase's code and PR
+argument-hint: [phase-number]
 ---
 
-Revisa el código de la **fase $0**:
+Review the code of **phase $0**:
 
-1. Lee `docs/flujo/fase-$0/04-implementacion.md` y `docs/flujo/fase-$0/05-revision-codigo-antigravity.md`. Si falta alguno, detente y avísale al usuario.
-2. Ubica el PR de la fase con `gh pr list --head <rama>` o `gh pr view <rama>`. Revisa:
-   - El diff (`git diff main...<rama>` o `gh pr diff`)
-   - El estado del CI (`gh pr checks`)
-   - Que la descripción del PR esté completa y sin rutas locales ni secretos
-   - Que los hallazgos fuera del alcance de la fase estén registrados como issues de GitHub (`gh issue list`) y enlazados en el PR, según la regla de `CLAUDE.md`. Si faltan, inclúyelo en el veredicto como instrucción para el desarrollador.
-3. Corre `uv run pytest`, `uv run ruff check .` y `uv run lint-imports` (si ya existen los contratos).
-4. Escribe `docs/flujo/fase-$0/06-veredicto.md` con el formato de tus instrucciones e incluye el número del PR y el estado del CI.
-   - **No apruebes un PR con el CI en rojo.**
-   - Si hay varias rondas, agrega una sección nueva por ronda en lugar de borrar la anterior.
+1. Read `docs/flujo/fase-$0/04-implementacion.md` and `docs/flujo/fase-$0/05-revision-codigo-antigravity.md`. If either is missing, stop and tell the user.
+2. Locate the phase's PR with `gh pr list --head <branch>` or `gh pr view <branch>`. Review:
+   - The diff (`git diff main...<branch>` or `gh pr diff`)
+   - The CI status (`gh pr checks`)
+   - That the PR description is complete and has no local paths or secrets
+   - That findings outside the scope of the phase are recorded as GitHub issues (`gh issue list`) and linked in the PR, according to the rule in `CLAUDE.md`. If they are missing, include it in the verdict as an instruction for the developer.
+3. Run `uv run pytest`, `uv run ruff check .` and `uv run lint-imports` (if the contracts already exist).
+4. Write `docs/flujo/fase-$0/06-veredicto.md` (in English) in the format of your instructions and include the PR number and the CI status.
+   - **Do not approve a PR with red CI.**
+   - If there are several rounds, add a new section per round instead of deleting the previous one.
 
-Después pasa al **modo mentor**. Al terminar, dile al usuario: "Siguiente: `/fase-corrige $0` con el desarrollador".
+Then move to **mentor mode** (in Spanish). When you finish, tell the user: "Siguiente: `/fase-corrige $0` con el desarrollador".

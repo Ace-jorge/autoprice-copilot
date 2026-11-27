@@ -1,18 +1,18 @@
 ---
-description: Revisa el código de la fase actual y escribe 05-revision-codigo-antigravity.md
+description: Reviews the current phase's code and writes 05-revision-codigo-antigravity.md
 ---
 
-1. Identifica la fase. Si el usuario escribió un número (por ejemplo "/revisa-codigo 2"), usa ese. Si no, usa la fase de número más alto que tenga `04-implementacion.md`.
-2. Lee `docs/PROYECTO.md` y `docs/flujo/fase-N/04-implementacion.md`. Si existe `06-veredicto.md`, léelo también: es una ronda de correcciones.
-3. Revisa el diff del PR de la fase contra `main` (`git diff main...<rama>`). Fíjate en:
-   - Que las pruebas cubran el camino principal y al menos un caso de error
-   - Que el LLM y las descargas estén mockeados en las pruebas
-   - Manejo de errores cuando el LLM llama mal una herramienta o devuelve algo inesperado
-   - Que no haya secretos, rutas absolutas ni código muerto (tampoco en la descripción del PR)
-   - Que la app use solo `CarFeatures`/`CarListing` y `PriceModel`, y que `PriceModel` reciba `CarFeatures` (sin precio)
-   - Que el RAG cite fuentes y responda "no sé" cuando no encuentra nada relevante
-   - Que el código se pueda explicar: nada de abstracciones innecesarias
-   - Reglas de dependencia: imports permitidos por capa y librerías externas confinadas a su adaptador (si existe, corre `uv run lint-imports`)
-   - Principios: DRY sin abstracciones prematuras, SOLID (sobre todo S y D) y clean code (type hints, nombres, funciones cortas, errores explícitos, `logging`, sin números mágicos)
-4. Escribe `docs/flujo/fase-N/05-revision-codigo-antigravity.md` con el formato de la regla del revisor. Si es una ronda de correcciones, agrega una sección nueva "Ronda X" en lugar de borrar la anterior.
-5. No modifiques ningún otro archivo. Al terminar, dile al usuario: "Revisión de código lista. Siguiente: `/coord-codigo N` con el coordinador".
+1. Identify the phase. If the user wrote a number (for example "/revisa-codigo 2"), use that one. If not, use the phase with the highest number that has `04-implementacion.md`.
+2. Read `docs/PROYECTO.md` and `docs/flujo/fase-N/04-implementacion.md`. If `06-veredicto.md` exists, read it too: it is a round of corrections.
+3. Review the phase PR's diff against `main` (`git diff main...<branch>`). Look at:
+   - That tests cover the main path and at least one error case
+   - That the LLM and the downloads are mocked in the tests
+   - Error handling when the LLM calls a tool badly or returns something unexpected
+   - That there are no secrets, absolute paths or dead code (not in the PR description either)
+   - That the app only uses `CarFeatures`/`CarListing` and `PriceModel`, and that `PriceModel` receives `CarFeatures` (no price)
+   - That the RAG cites sources and answers "I don't know" when it finds nothing relevant
+   - That the code can be explained: no unnecessary abstractions
+   - Dependency rules: imports allowed per layer and external libraries confined to their adapter (if it exists, run `uv run lint-imports`)
+   - Principles: DRY without premature abstractions, SOLID (above all S and D) and clean code (type hints, names, short functions, explicit errors, `logging`, no magic numbers)
+4. Write `docs/flujo/fase-N/05-revision-codigo-antigravity.md` (in English) in the format of the reviewer rule. If it is a round of corrections, add a new section "Round X" instead of deleting the previous one.
+5. Do not modify any other file. When you finish, tell the user: "Revisión de código lista. Siguiente: `/coord-codigo N` con el coordinador".
