@@ -8,7 +8,7 @@ from collections.abc import Sequence
 from autoprice_copilot.schema import CarListing
 from autoprice_copilot.tools.models import SimilarListingsInput, SimilarListingsResult
 
-_TOKEN = re.compile(r"[a-z0-9]+")
+_TOKEN = re.compile(r"[0-9]+(?:\.[0-9]+)+|[a-z0-9]+")
 
 
 def search_similar_listings(
@@ -48,6 +48,10 @@ def search_similar_listings(
 def _tokens(text: str) -> set[str]:
     """Whole words without accents, so "RS" does not match "Versa", "F-150" matches "F 150"
     and "Huracán" matches "Huracan" (without this, "á" would split it into "hurac" + "n").
+
+    A decimal number such as an engine displacement ("2.5") is one token: split into "2"
+    and "5", its "5" would complete "CX-5" and "CX-30 2.5" would match it. Only a dot
+    between digits is kept, so "ID.4" still splits and matches "ID 4".
     """
     decomposed = unicodedata.normalize("NFKD", text.lower())
     without_accents = "".join(char for char in decomposed if not unicodedata.combining(char))
