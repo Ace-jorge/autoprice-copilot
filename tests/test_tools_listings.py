@@ -4,6 +4,7 @@ from typing import Any
 
 import pytest
 
+from autoprice_copilot.data.kagglex_cohort4 import map_row
 from autoprice_copilot.schema import CarListing
 from autoprice_copilot.tools.listings import search_similar_listings
 from autoprice_copilot.tools.models import SimilarListingsInput
@@ -231,3 +232,21 @@ def test_model_made_only_of_dots_matches_nothing() -> None:
 
     assert result.total_matches == 0
     assert result.listings == []
+
+
+def test_two_word_make_from_the_source_is_found() -> None:
+    raw = {
+        "id": 51158,
+        "brand": "Land",
+        "model": "Rover Range Rover Sport HSE",
+        "model_year": 2019,
+        "milage": 39_000,
+        "fuel_type": "Gasoline",
+        "transmission": "A/T",
+        "target": 27_000,
+    }
+    listings = [map_row(raw)]
+
+    found = models_found(listings, make="Land Rover", model="Range Rover Sport", year=2019)
+
+    assert found == ["Range Rover Sport HSE"]
