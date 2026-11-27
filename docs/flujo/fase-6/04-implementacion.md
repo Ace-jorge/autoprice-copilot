@@ -244,3 +244,65 @@ Collected test cases by file (`main` → this branch; +87 in total):
 - **Nothing was called live for the five new providers**, by spec. The wire tests use the real SDKs, but a model ID, a region or an account permission can still fail on a real call. In that case the agent classifies the error and answers with the fallback.
 - **`docs/PROYECTO.md` still names `langchain_google_vertexai`** in the list of confined libraries. The coordinator said the user decides whether to update it; I did not edit it.
 - Issues **#6** and **#7** were not touched and stay open.
+
+## Corrections (round 1)
+
+`06-veredicto.md` (round 1) gave **APPROVED WITH CHANGES** with six instructions. Everything was applied in tests and docs; `src/` did not change.
+
+| Instruction | Change |
+|---|---|
+| 1. R1 | `tests/test_providers_wire.py`: the module-level `SETTINGS = Settings(...)` is now a plain `CONFIGURED: dict[str, Any]` with the same values. `serve()` builds `Settings(**CONFIGURED)`, so it runs after the autouse `isolated_sdks` fixture has cleared the shell. |
+| 2. R2 | `tests/test_providers.py`: `test_gemini_sdk_makes_a_single_attempt_so_the_agent_counts_every_retry` now has `@pytest.mark.usefixtures("isolated_sdks")`. |
+| 3. O2 | `test_requesting_gemini_loads_no_other_provider_sdk` passes `env=` to `subprocess.run`: a copy of `os.environ` without the names in `SETTINGS_ENV_VARS` and `SDK_ENV_VARS`. The inline script is unchanged. |
+| 4. R3 | `docs/PROVIDERS.md`, "Google Vertex AI": one sentence saying not to export `GOOGLE_GENAI_USE_VERTEXAI` even if Google's documentation suggests it, because the app picks Vertex with `DEFAULT_PROVIDER` / `--provider vertex` and the variable would also send `gemini` calls to the billed Vertex endpoint. |
+| 5. Report | This section. |
+| 6. Nothing else | O1 was not applied. No other file changed. |
+
+**Real-SDK tests in `tests/test_providers.py` (instruction 2).** Every test that builds a real SDK class (not `RecordingChatModel`) now runs with the guard:
+
+| Test | Guard |
+|---|---|
+| `test_gemini_sdk_makes_a_single_attempt_so_the_agent_counts_every_retry` | `isolated_sdks` (added in this round) |
+| `test_network_guard_refuses_connections_and_dns_lookups` | `isolated_sdks` |
+| `test_openai_and_azure_sdks_make_a_single_attempt_with_the_timeout` | `isolated_sdks` |
+| `test_anthropic_sdk_makes_a_single_attempt_with_the_timeout` | `isolated_sdks` |
+| `test_bedrock_client_makes_a_single_attempt_with_the_timeout_in_the_region` | `isolated_sdks` |
+| `test_vertex_uses_the_vertex_backend_and_ignores_the_gemini_key` | `isolated_sdks` (requested as an argument) |
+| `test_bedrock_and_vertex_build_without_cloud_credentials` | `isolate_provider_sdks(monkeypatch, aws_credentials=False)` |
+| `test_anthropic_temperature_restriction_fails_at_call_time_and_falls_back` | `isolated_sdks` |
+
+The other tests build no real SDK class. The builder tests, `test_nemotron_reasoning_is_turned_on_by_setting`, `test_gemini_timeout_comes_from_settings` and `test_empty_environment_variables_count_as_missing` use `fake_sdks` (`RecordingChatModel`). `test_missing_setting_names_the_variable_to_set` and `test_unknown_provider_is_rejected` fail in `required_setting` or the factory before any SDK constructor runs. `test_every_provider_name_has_an_adapter_module` builds nothing. `test_requesting_gemini_loads_no_other_provider_sdk` builds Gemini in a child process, which is now isolated by `env=` (instruction 3).
+
+**Output of instruction 1** (Git Bash, the shell variable set only for that command):
+
+```text
+$ LLM_TEMPERATURE=99 HF_HUB_OFFLINE=1 uv run pytest tests/test_providers_wire.py
+...
+============================= 8 passed in 10.81s ==============================
+```
+
+**Output of instruction 3** (with `GOOGLE_GENAI_USE_VERTEXAI=true` for that command; the R2 test included):
+
+```text
+$ GOOGLE_GENAI_USE_VERTEXAI=true HF_HUB_OFFLINE=1 uv run pytest "tests/test_providers.py::test_requesting_gemini_loads_no_other_provider_sdk" "tests/test_providers.py::test_gemini_sdk_makes_a_single_attempt_so_the_agent_counts_every_retry"
+...
+============================= 2 passed in 10.91s ==============================
+```
+
+The same checks in PowerShell:
+
+```powershell
+cd <path-to-repo>
+$env:HF_HUB_OFFLINE = "1"
+$env:LLM_TEMPERATURE = "99"; uv run pytest tests/test_providers_wire.py; Remove-Item Env:LLM_TEMPERATURE
+$env:GOOGLE_GENAI_USE_VERTEXAI = "true"; uv run pytest "tests/test_providers.py::test_requesting_gemini_loads_no_other_provider_sdk"; Remove-Item Env:GOOGLE_GENAI_USE_VERTEXAI
+```
+
+**Results after the corrections:**
+
+| Check | Result |
+|---|---|
+| `HF_HUB_OFFLINE=1 uv run pytest` | **475 passed** in 49.07 s |
+| `uv run ruff check .` | **All checks passed!** |
+| `uv run ruff format --check .` | **88 files already formatted** |
+| `uv run lint-imports` | **26 kept, 0 broken** |
