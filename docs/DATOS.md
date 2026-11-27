@@ -177,7 +177,7 @@ Why these choices:
 
 ### Rows per make
 
-Only the affected makes (43 of 53). "Rejoined" is listed under the full make; "skipped" and "discarded" under the make the row had in the source.
+Only the affected makes: 41 of the 53 (43 rows, because Land / Land Rover and Alfa / Alfa Romeo appear under both names). "Rejoined" is listed under the full make; "skipped" and "discarded" under the make the row had in the source.
 
 | Make | Rows rejoined | Rows skipped | Rows discarded |
 |---|---|---|---|
@@ -287,7 +287,7 @@ Retrained in phase 10 on the cleaned data. The validation set changed too (renam
   - Without that 1 %, R² rises to 0.48 (0.48) and MAE drops to 11,392 (11,362).
   - Measured on the logarithm of the price (relative error, which is what the model optimizes), R² is 0.63 (0.63).
   - The median absolute error is 6,018 USD (5,981).
-- **A retrained model gives different numbers for the same car.** Although the metrics barely move, individual estimates do: over the 12 distinct requests of the evaluation, the median change is 5.8 % and the largest is +23 % (Lamborghini Huracán 2022). Retraining on the old data without 498 random rows (the same number the fix removes) moves the same requests by a median of 2.8 % to 7.4 % and at most 3.5 % to 20.1 %, depending on the seed. So this is mostly normal retraining variance, and it is largest for rare, expensive cars with few rows. Details in `docs/flujo/fase-10/04-implementacion.md`.
+- **A retrained model gives different numbers for the same car.** Although the metrics barely move, individual estimates do: over the 12 distinct requests of the evaluation, the median change is 5.8 % and the largest is +23 % (Lamborghini Huracán 2022). Retraining on the old data without 498 random rows (the same number the fix removes) moves the same requests by a median of 2.8 % to 7.4 % and at most 3.5 % to 20.1 %, depending on the seed. So this is mostly normal retraining variance, and it is largest for rare, expensive cars with few rows. Two requests move more than in any control: the Huracán 2022 (+23.0 % vs. at most +13.3 %) and the CX-5 2019 (+9.5 % vs. at most +3.1 %); the one discarded Lamborghini row ("Lamborghini + 570S Spider", a McLaren model at 1,950,995 USD) explains about 5 points of the Huracán's change. Details in `docs/flujo/fase-10/04-implementacion.md`.
 - With the logarithm, the model estimates a "typical" price (close to the median), not the mean. That is why it struggles with rare luxury cars.
 - **What could improve it** (outside the scope of phase 1): `accident` and `clean_title` (require changing the schema), splitting the version from the model, filtering outliers or tuning hyperparameters.
 
