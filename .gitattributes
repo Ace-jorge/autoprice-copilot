@@ -1,3 +1,20 @@
+# Every text file is stored with LF in the index and checked out with LF on every OS,
+# whatever core.autocrlf says. Git detects which files are text.
+* text=auto eol=lf
+
 # Files read inside the Linux image keep LF even on a Windows checkout (core.autocrlf).
 Dockerfile text eol=lf
 .dockerignore text eol=lf
+
+# Binary files: never converted or diffed as text.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.joblib binary
+*.parquet binary
+*.pkl binary
+*.sqlite binary
+*.db binary
