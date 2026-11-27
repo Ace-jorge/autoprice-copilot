@@ -183,7 +183,7 @@ def _print_answer(result: AgentAnswer, elapsed: float) -> None:
 
 
 def _describe(settings: Settings, provider: str) -> str:
-    model_id = settings.nvidia_model_id if provider == "nvidia_nim" else settings.gemini_model_id
+    model_id = settings.model_id(provider)
     return f"{provider} ({model_id})"
 
 

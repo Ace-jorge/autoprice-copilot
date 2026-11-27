@@ -48,6 +48,15 @@ def test_run_config_records_only_listed_fields() -> None:
     assert config.column == "nvidia_nim"
 
 
+def test_run_config_records_the_model_id_of_any_provider() -> None:
+    settings = Settings(openai_api_key="sk-test-secret", openai_model_id="gpt-fake")
+
+    config = records.run_config(settings, "openai", "", 10.0)
+
+    assert config.model_id == "gpt-fake"
+    assert "sk-test-secret" not in config.model_dump_json()
+
+
 def test_serialized_record_never_contains_api_keys() -> None:
     config = records.run_config(secret_settings(), "gemini", "", 10.0)
     answer = AgentAnswer(answer="Hola.", status="answered", tool_calls=[], rounds=0)

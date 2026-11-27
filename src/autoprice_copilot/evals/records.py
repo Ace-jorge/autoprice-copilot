@@ -45,7 +45,7 @@ def run_config(
     settings: Settings, provider: ProviderName, label: str, pause_seconds: float
 ) -> RunConfig:
     """Pick the recorded fields from ``settings``; keys and paths are never copied."""
-    model_id = settings.nvidia_model_id if provider == "nvidia_nim" else settings.gemini_model_id
+    model_id = settings.model_id(provider)
     return RunConfig(
         provider=provider,
         label=label,
