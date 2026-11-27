@@ -163,3 +163,71 @@ def test_accents_do_not_change_the_match(requested: str, listed: str) -> None:
     found = models_found(listings, make="Lamborghini", model=requested, year=2020)
 
     assert found == [listed]
+
+
+@pytest.mark.parametrize(
+    ("make", "requested", "listed"),
+    [
+        pytest.param("Mazda", "CX-5", "CX-30 2.5 S Select Package", id="cx5-vs-cx30-2.5"),
+        pytest.param("Mazda", "CX-5", "CX-50 2.5 Turbo Premium Package", id="cx5-vs-cx50-2.5"),
+        pytest.param("Audi", "RS 4", "RS 5 4.2", id="rs4-vs-rs5-4.2"),
+    ],
+)
+def test_engine_displacement_digits_do_not_match_the_model_name(
+    make: str, requested: str, listed: str
+) -> None:
+    listings = [listing(make, listed, 2020)]
+
+    found = models_found(listings, make=make, model=requested, year=2020)
+
+    assert found == []
+
+
+def test_displaced_models_stay_out_of_the_median() -> None:
+    listings = [
+        listing("Mazda", "CX-5 Touring", 2020, price=30_000.0),
+        listing("Mazda", "CX-5 Grand Touring", 2020, price=34_000.0),
+        listing("Mazda", "CX-30 2.5 S Select Package", 2020, price=20_000.0),
+        listing("Mazda", "CX-30 2.5 S Select Package", 2020, price=21_000.0),
+        listing("Mazda", "CX-50 2.5 Turbo Premium Package", 2020, price=22_000.0),
+    ]
+
+    result = search(listings, make="Mazda", model="CX-5", year=2020)
+
+    assert result.total_matches == 2
+    assert result.median_price == 32_000.0
+    assert {found.model for found in result.listings} == {"CX-5 Touring", "CX-5 Grand Touring"}
+
+
+@pytest.mark.parametrize(
+    ("requested", "listed"),
+    [
+        pytest.param("A4 2.0T", "A4 2.0T Premium", id="displacement-on-both-sides"),
+        pytest.param("CX-5", "CX-5 Grand Touring", id="hyphenated-model-with-digit"),
+        pytest.param("Outback 2.5", "Outback 2.5i Limited", id="displacement-without-letter"),
+    ],
+)
+def test_decimal_numbers_still_match_when_both_sides_have_them(requested: str, listed: str) -> None:
+    listings = [listing("Brand", listed, 2020)]
+
+    found = models_found(listings, make="Brand", model=requested, year=2020)
+
+    assert found == [listed]
+
+
+@pytest.mark.parametrize("requested", ["ID 4", "ID-4"])
+def test_dot_after_a_letter_still_splits_the_model(requested: str) -> None:
+    listings = [listing("Volkswagen", "ID.4 Pro S", 2022)]
+
+    found = models_found(listings, make="Volkswagen", model=requested, year=2022)
+
+    assert found == ["ID.4 Pro S"]
+
+
+def test_model_made_only_of_dots_matches_nothing() -> None:
+    listings = [listing("Toyota", "Camry 2.5", 2018)]
+
+    result = search(listings, make="Toyota", model="...", year=2018)
+
+    assert result.total_matches == 0
+    assert result.listings == []
