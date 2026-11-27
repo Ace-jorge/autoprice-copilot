@@ -232,3 +232,42 @@ The code is in `src/autoprice_copilot/pricing/baseline.py`.
 - The exact midpoint of the gap is 0.848 (the script rounds it to 3 decimals since round 2). **0.85** was kept, which also falls inside the gap: it leaves the same margin on both sides instead of hugging the lowest question with an answer (0.871), which would leave no margin for a similar question.
 - **Narrow margin:** 0.026 above the highest question without an answer ("enchilada recipe", 0.824) and 0.021 below the lowest question with an answer (uneven tire wear, 0.871). With 20 questions the calibration is indicative, not statistical; the phase 4 evaluation tests it with more cases.
 - The technical-sheet questions ("how many km per liter does a 2020 Versa get?", 0.821) fall close to the threshold because the documents do talk about consumption and maintenance in general. They are the hardest case for "I don't know".
+
+### Reproducibility of the index
+
+> Phase 8 (issue #13). Full evidence in `docs/flujo/fase-8/04-implementacion.md`.
+
+**What was observed.** In phase 7, the same REPUVE question cited different lower-ranked fragments in the local API and in the API container (`tipos-de-combustible` and `prueba-de-manejo` appeared only in the container).
+
+**Cause.** The query prefix of the embedding model. `.env.example` used to set `EMBEDDING_QUERY_PREFIX="query: "` with quotes, so that the trailing space would survive. On the host, `uv run --env-file .env` removes those quotes (pydantic-settings never reads the file: `Settings` has no `env_file`). `docker run --env-file .env` passes the value literally, so inside the container the prefix was `"query: "`, quotes included. Every query was embedded with an input the e5 model was not trained with. The image's index was built during `docker build`, without `.env`, so its fragments were fine; only the queries were affected.
+
+**Evidence.**
+
+| Check | Result |
+|---|---|
+| Fresh host index vs. the existing `data/chroma` | Bit-identical (max vector difference 0) |
+| Fresh host index vs. the image's index (`docker cp`) | The same ids, texts and metadata; vectors differ by at most 5.96e-08 (float32 rounding on Windows vs. Linux); the same ranking |
+| `check_retrieval.py` top-k, 20 fixed questions, host vs. image | Identical except for the platform and Python lines |
+| 5 + 5 API calls with Gemini, before the fix | The same `search_docs` query got different sources on the host and in the container |
+| The same captured queries through both retrievers, without `.env` | Identical; so the difference was in the container's configuration, not in the index |
+| Container with `-e 'EMBEDDING_QUERY_PREFIX="query: "'` | Reproduces the container's sources, and lowers or raises scores by about 0.02–0.03 |
+
+**Impact on "I don't know".** With the quoted prefix, "¿Cuántos kilómetros por litro rinde un Nissan Versa 2020?" (not covered by the documents) scored 0.853 and passed `RAG_MIN_SCORE` (0.85), so the container would have cited "Tipos de combustible" instead of saying "no sé". The phase 4 evaluation ran on the host with the correct prefix, so `docs/EVALS.md` is not affected.
+
+**Fix (phase 8).**
+
+- `.env.example` no longer sets the two prefixes; the defaults in `config.py` (`"query: "`, `"passage: "`) apply.
+- `config.py` rejects, at startup, a prefix that starts with `"` or `'`, with a message that names `docker run --env-file`. A wrong prefix never fails on its own; it only moves scores, so it must fail fast.
+- `tests/test_config.py` requires every value in `.env.example` to be written so that `uv run --env-file` and `docker run --env-file` read it the same: no quotes, no surrounding whitespace, no ` #` comment.
+- A `.env` copied before phase 8 must delete the `EMBEDDING_QUERY_PREFIX` and `EMBEDDING_DOCUMENT_PREFIX` lines (or comment them out with `#`).
+
+**How to compare two environments.** Compare retrieval with **fixed queries**, never through the agent. The LLM rewrites the question into the `search_docs` query, and that rewrite varies between runs (a separate effect, tracked in issue #16). So two agent answers can cite different fragments even with identical indexes. `scripts/check_retrieval.py` prints the environment (platform, Python, packages, the embedding model with both prefixes, `top_k`) and the full top-k of 20 fixed questions, one line per question. There are two modes:
+
+| Mode | Question it answers | Host command | Container command |
+|---|---|---|---|
+| **Index** | Are the two indexes equivalent? (Code defaults on both sides.) | `uv run python scripts/check_retrieval.py > host.txt` | `docker run --rm <image> python scripts/check_retrieval.py > image.txt` |
+| **Deployment** | Does the running configuration retrieve the same as the host? (The same `.env` on both sides. This is the mode that would have caught #13.) | `uv run --env-file .env python scripts/check_retrieval.py > host.txt` | `docker run --rm --env-file .env <image> python scripts/check_retrieval.py > image.txt` |
+
+Run the commands from Git Bash or PowerShell 7. Then `diff --strip-trailing-cr host.txt image.txt`, or `git diff --no-index --ignore-cr-at-eol host.txt image.txt`. In Windows PowerShell 5, `>` writes UTF-16: use `| Out-File -Encoding utf8 host.txt` instead.
+
+Expected differences: the `Platform` and `Python` lines. Look at the ids and their order first. The last decimal of a score can differ between machines without any change in the ranking.

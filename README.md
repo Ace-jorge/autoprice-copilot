@@ -104,7 +104,7 @@ docker run --rm -p 8501:8501 --env-file .env --no-healthcheck autoprice-copilot 
   streamlit run app/streamlit_app.py --server.address 0.0.0.0
 ```
 
-The keys enter the container only at run time (`--env-file`); `.dockerignore` keeps `.env` out of the image. The container runs as a non-root user and never reaches Hugging Face after the build (`HF_HUB_OFFLINE=1`). The API takes about a minute to start (it loads PyTorch, the embedding model, the listings and the index); `docker ps` shows it `healthy` once `/health` answers. The Streamlit container is started with `--no-healthcheck` because the image's health check calls the API port.
+The keys enter the container only at run time (`--env-file`); `.dockerignore` keeps `.env` out of the image. The container runs as a non-root user and never reaches Hugging Face after the build (`HF_HUB_OFFLINE=1`). The API takes about a minute to start (it loads PyTorch, the embedding model, the listings and the index); `docker ps` shows it `healthy` once `/health` answers. The Streamlit container is started with `--no-healthcheck` because the image's health check calls the API port. `docker run --env-file` passes values literally, quotes included, so `.env` values must not be quoted, and the e5 prefixes (`EMBEDDING_QUERY_PREFIX`, `EMBEDDING_DOCUMENT_PREFIX`) must not be set at all.
 
 ## Setup without Docker
 
@@ -124,10 +124,10 @@ No keys are needed to run the tests. Then download the data, train the baseline 
 uv run python scripts/download_data.py
 uv run python scripts/train_price_model.py
 uv run python scripts/build_index.py
-uv run python scripts/check_retrieval.py   # optional: scores used to calibrate RAG_MIN_SCORE
+uv run python scripts/check_retrieval.py   # optional: calibrate RAG_MIN_SCORE and compare two indexes (docs/DATOS.md)
 ```
 
-Settings are read only from environment variables (see `.env.example`). To use a local `.env` file: `uv run --env-file .env <command>`. If your `.env` was copied before phase 4, it may still say `DEFAULT_PROVIDER=nvidia_nim`: your `.env` wins over the code defaults.
+Settings are read only from environment variables (see `.env.example`). To use a local `.env` file: `uv run --env-file .env <command>`. If your `.env` was copied before phase 4, it may still say `DEFAULT_PROVIDER=nvidia_nim`: your `.env` wins over the code defaults. If it was copied before phase 8, delete its `EMBEDDING_QUERY_PREFIX` and `EMBEDDING_DOCUMENT_PREFIX` lines: the code defaults are correct, and the quoted values break retrieval in Docker (#13), so the app now refuses to start with them inside Docker.
 
 ## Ask the agent
 
@@ -274,7 +274,7 @@ Same 20 cases, same prompt, temperature set to 0 and 3 repetitions per provider,
 | NVIDIA NIM, `nvidia/nemotron-3.5-lightning-30b-a3b` | **Live**: 11 fixed questions, a 3-turn chat and two evaluation runs (60 scored turns each), 2026-11-25/26 |
 | Google Gemini, `gemini-3.5-flash-lite` | **Live**: 11 fixed questions, a 3-turn chat and two evaluation runs (60 scored turns each), 2026-11-25/26 |
 | Automatic fallback between providers | **Live** in one forced test: an NVIDIA model ID that does not exist gave a 404 and Gemini answered. Every retry and fallback path is also tested with mocks |
-| Embeddings `intfloat/multilingual-e5-small` + ChromaDB | **Live** (local): index of the real documents and threshold calibration with 20 questions |
+| Embeddings `intfloat/multilingual-e5-small` + ChromaDB | **Live** (local): index of the real documents and threshold calibration with 20 questions; the same top-k checked on the host and inside the Docker image |
 | Tools, citations, LangGraph agent, memory, retries and fallback, provider factory, evaluation metrics | Automated tests with fake chat models (that can also fail on purpose), a fake `sleep` and fake SDK classes (no network, no keys) |
 | Chroma adapter in tests | Real ChromaDB in a temporary folder with fake embeddings (no model download) |
 | MCP server | **Live with Claude Code as client** (5 questions, 2026-11-26; the `MCP_TIMEOUT` workaround in 7 more runs, 2026-11-27) and with `scripts/check_mcp_server.py` over stdio on the real data. Automated tests use the real MCP client, in memory and over a stdio subprocess, with test doubles behind the tools. The evaluation metrics above are the agent's, not MCP's |
@@ -292,7 +292,8 @@ Same 20 cases, same prompt, temperature set to 0 and 3 repetitions per provider,
 
 - **#6:** `search_similar_listings` matches models by whole words, so "CX-5" also finds "CX-30 2.5 ..." listings (the "5" comes from "2.5"), and those listings enter the median price. The matching comes from phase 2 and is pending a fix; fixing it means re-running the evaluation.
 - **#7:** the MCP server takes 22 to 58 s to start, close to Claude Code's default 30 s connection limit. The workaround is above (`MCP_TIMEOUT`); the real fix (announcing the tools first and loading the heavy parts later) was deferred because it changes the "fail at startup if something is missing" rule.
-- **#13:** the document index built inside the Docker image returned a different set of fragments than the local index for the same question (both cited the right document first); the cause is not investigated yet.
+- **#16:** the LLM rewrites the question into the `search_docs` query, and that rewrite varies between runs even at temperature 0, so the cited fragments of the same question can vary (13 of 17 question groups in the evaluation). The cited fragments were relevant; the effect is on reproducibility.
+- **#15:** 167 tracked files are stored with CRLF line endings in git. Nothing breaks (Python reads both the same), but diffs can be noisy.
 - **Memory lives in the process.** The API and the Streamlit demo keep each session's memory in memory: it is lost on restart and is not shared between processes, so the API runs with a single uvicorn worker. Two requests of the **same** session at the same time could interleave; the demo is meant for one user.
 - **The baseline returns a price even for a make or model it never saw** (it treats them as missing), so `estimate_price` cannot tell the LLM that a car is unknown. `search_similar_listings` does say so (`total_matches = 0`).
 - **RAG:** when the agent searched the documents and found nothing, the code answers "I don't know" itself. But the code cannot force the LLM to search: in the evaluation Nemotron declined two car questions as "off topic" without searching (see `docs/EVALS.md`).

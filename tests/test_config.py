@@ -1,5 +1,6 @@
 """Tests for settings loaded from the environment."""
 
+import re
 from pathlib import Path
 from typing import get_args
 
@@ -7,7 +8,7 @@ import pytest
 from fakes import SETTINGS_ENV_VARS
 from pydantic import ValidationError
 
-from autoprice_copilot.config import ProviderName, Settings
+from autoprice_copilot.config import QUOTE_CHARACTERS, ProviderName, Settings
 
 # The settings of the mock-only providers (phase 6), with an example value for each.
 NEW_PROVIDER_FIELDS = {
@@ -25,6 +26,10 @@ NEW_PROVIDER_FIELDS = {
     "azure_foundry_model_id": "fake-deployment",
 }
 SECRET_FIELDS = {"openai_api_key", "anthropic_api_key", "azure_foundry_api_key"}
+ENV_EXAMPLE = Path(__file__).resolve().parents[1] / ".env.example"
+ENV_ASSIGNMENT = re.compile(r"(?P<name>[A-Z][A-Z0-9_]*)=(?P<value>.*)")
+ENV_COMMENT_PREFIX = "#"
+INLINE_COMMENT = " #"
 
 
 @pytest.fixture
@@ -74,6 +79,36 @@ def test_default_e5_prefixes_keep_their_trailing_space(clean_env: pytest.MonkeyP
 
     assert settings.embedding_query_prefix.endswith(" ")
     assert settings.embedding_document_prefix.endswith(" ")
+
+
+def test_quoted_query_prefix_is_rejected_naming_docker_env_file(
+    clean_env: pytest.MonkeyPatch,
+) -> None:
+    # What `docker run --env-file` passes for EMBEDDING_QUERY_PREFIX="query: ".
+    clean_env.setenv("EMBEDDING_QUERY_PREFIX", '"query: "')
+
+    with pytest.raises(ValidationError, match="EMBEDDING_QUERY_PREFIX") as error:
+        Settings()
+
+    assert "--env-file" in str(error.value)
+    assert "'\"query: \"'" in str(error.value)
+
+
+def test_single_quoted_document_prefix_is_rejected(clean_env: pytest.MonkeyPatch) -> None:
+    clean_env.setenv("EMBEDDING_DOCUMENT_PREFIX", "'passage: '")
+
+    with pytest.raises(ValidationError, match="EMBEDDING_DOCUMENT_PREFIX starts with a quote"):
+        Settings()
+
+
+def test_unquoted_custom_prefix_is_accepted_with_its_trailing_space(
+    clean_env: pytest.MonkeyPatch,
+) -> None:
+    clean_env.setenv("EMBEDDING_QUERY_PREFIX", "consulta: ")
+
+    settings = Settings()
+
+    assert settings.embedding_query_prefix == "consulta: "
 
 
 def test_rag_settings_are_read_from_environment(clean_env: pytest.MonkeyPatch) -> None:
@@ -283,3 +318,31 @@ def test_every_provider_name_has_a_model_id_setting(clean_env: pytest.MonkeyPatc
 def test_model_id_of_an_unknown_provider_is_rejected(clean_env: pytest.MonkeyPatch) -> None:
     with pytest.raises(ValueError, match="Unsupported provider: 'mistral'"):
         Settings().model_id("mistral")
+
+
+def _env_example_assignments() -> list[str]:
+    lines = ENV_EXAMPLE.read_text(encoding="utf-8").splitlines()
+    return [line for line in lines if line.strip() and not line.startswith(ENV_COMMENT_PREFIX)]
+
+
+def _reads_differently_with_uv_and_docker(value: str) -> bool:
+    """`uv run --env-file` removes quotes, trims spaces and drops ` #` comments;
+    `docker run --env-file` keeps the value literally. Only plain values agree."""
+    has_quotes = any(quote in value for quote in QUOTE_CHARACTERS)
+    return has_quotes or value != value.strip() or INLINE_COMMENT in value
+
+
+def test_env_example_values_read_the_same_with_uv_and_docker() -> None:
+    problems = []
+
+    for line in _env_example_assignments():
+        assignment = ENV_ASSIGNMENT.fullmatch(line)
+        if assignment is None:
+            problems.append(f"not NAME=value: {line!r}")
+        elif _reads_differently_with_uv_and_docker(assignment["value"]):
+            problems.append(assignment["name"])
+
+    assert problems == [], (
+        "These .env.example entries would read differently in uv and Docker (use plain "
+        f"NAME=value: no quotes, no surrounding spaces, no ' #' comment): {problems}"
+    )
