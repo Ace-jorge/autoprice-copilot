@@ -1,6 +1,6 @@
 # AutoPrice Copilot
 
-> 🚧 **En construcción.** Este repositorio se construye por fases. Hoy tiene el esquema de datos, un dataset de Hugging Face, un modelo de precio baseline, tres herramientas (incluida la búsqueda en documentos con citas), un agente en LangGraph con memoria y respaldo automático entre dos proveedores de LLM en vivo, comparados con una evaluación, y un servidor MCP que expone las herramientas.
+> 🚧 **En construcción.** Este repositorio se construye por fases. Hoy tiene el esquema de datos, un dataset de Hugging Face, un modelo de precio baseline, tres herramientas (incluida la búsqueda en documentos con citas), un agente en LangGraph con memoria y respaldo automático entre dos proveedores de LLM en vivo, comparados con una evaluación, un servidor MCP que expone las herramientas y adaptadores para cinco proveedores de LLM más, probados sin red con mocks.
 
 AutoPrice Copilot será un asistente de IA que responde preguntas sobre autos seminuevos (precio justo, comparación con anuncios similares, dudas técnicas de modelos), pensado para el mercado mexicano. Está planeado como la capa conversacional de AutoPrice Radar, un proyecto aparte de ML para valuación de autos.
 
@@ -13,7 +13,7 @@ AutoPrice Copilot será un asistente de IA que responde preguntas sobre autos se
 - `pricing/`: la interfaz `PriceModel`, un baseline con scikit-learn y un stub donde se conectará el modelo de AutoPrice Radar.
 - `rag/`: chunking de documentos, embeddings locales (`sentence-transformers`, multilingüe) y un índice en ChromaDB, detrás de la interfaz `Retriever`.
 - `tools/`: `estimate_price`, `search_similar_listings` y `search_docs`, implementadas una sola vez, con errores estructurados para el LLM. `search_docs` responde "no encontré" por debajo de un umbral de similitud calibrado en vez de devolver coincidencias débiles.
-- `providers/`: `get_chat_model(provider)` devuelve un modelo de chat de LangChain para **NVIDIA NIM** (Nemotron) o **Google Gemini**.
+- `providers/`: `get_chat_model(provider)` devuelve un modelo de chat de LangChain para siete proveedores: **NVIDIA NIM** (Nemotron) y **Google Gemini**, probados en vivo, y **OpenAI**, **Anthropic Claude**, **Amazon Bedrock**, **Google Vertex AI** y **Azure AI Foundry**, probados solo con mocks. Ver [Proveedores de LLM](#proveedores-de-llm).
 - `agent/`: un agente en **LangGraph** (4 nodos y 2 aristas condicionales) con memoria por sesión, reintentos con espera exponencial y respaldo automático al otro proveedor. Cuando los documentos no cubren la pregunta, el propio código responde "no sé", sin volver a preguntarle al LLM. Las citas las agrega el código.
 - `evals/` y `src/autoprice_copilot/evals/`: 20 casos de evaluación (5 escritos por el dueño del proyecto) y las métricas, probadas sin internet. `scripts/run_evals.py` los corre contra los proveedores en vivo y genera [`docs/EVALS.md`](docs/EVALS.md).
 - `mcp_server/`: un servidor **MCP** (SDK oficial `mcp`, stdio) que expone las mismas tres herramientas a cualquier cliente MCP, como Claude Code.
@@ -65,6 +65,22 @@ uv run --env-file .env python scripts/ask.py --chat
 ```
 
 Si copiaste tu `.env` antes de la fase 4, puede que todavía diga `DEFAULT_PROVIDER=nvidia_nim`: tu `.env` manda sobre los valores por defecto del código.
+
+## Proveedores de LLM
+
+El agente funciona con cualquiera de siete proveedores, que se eligen con `DEFAULT_PROVIDER` / `FALLBACK_PROVIDER` o con `scripts/ask.py --provider <nombre>`. Agregar uno fue un módulo adaptador nuevo y una línea en la factory, sin tocar las herramientas ni el agente.
+
+| Proveedor | `<nombre>` | Cómo se probó |
+|---|---|---|
+| NVIDIA NIM | `nvidia_nim` | **En vivo** |
+| Google Gemini | `gemini` | **En vivo** |
+| OpenAI | `openai` | Mocks, con pruebas de cable |
+| Anthropic Claude | `anthropic` | Mocks, con pruebas de cable |
+| Amazon Bedrock | `bedrock` | Mocks, con pruebas de cable |
+| Azure AI Foundry | `azure_foundry` | Mocks, con pruebas de cable |
+| Google Vertex AI | `vertex` | Mocks, solo pruebas del adaptador (sin prueba de cable) |
+
+Los cinco proveedores con mocks **nunca se llamaron en vivo**: ninguno tiene un nivel gratuito sin método de pago. Sus variables, credenciales, modelos de ejemplo y restricciones conocidas están en [`docs/PROVIDERS.md`](docs/PROVIDERS.md) (en inglés).
 
 ## Servidor MCP
 
@@ -123,6 +139,8 @@ Los mismos 20 casos, el mismo prompt, temperatura configurada en 0 y 3 repeticio
 | Herramientas, citas, agente LangGraph, memoria, reintentos y respaldo, factory de proveedores, métricas de la evaluación | Pruebas automáticas con modelos de chat falsos (que también pueden fallar a propósito), un `sleep` falso y clases de SDK falsas (sin red ni llaves) |
 | Adaptador de Chroma en las pruebas | ChromaDB real en una carpeta temporal con embeddings falsos (sin descargar el modelo) |
 | Servidor MCP | **En vivo con Claude Code como cliente** (5 preguntas, 2026-11-26) y con `scripts/check_mcp_server.py` por stdio sobre los datos reales. Las pruebas automáticas usan el cliente MCP real, en memoria y por un subproceso stdio, con dobles de prueba detrás de las herramientas. Las métricas de la evaluación de arriba son del agente, no de MCP |
+| OpenAI, Anthropic, Amazon Bedrock, Azure AI Foundry | **Solo mocks, nunca en vivo.** Pruebas del adaptador y pruebas de cable: un turno del agente con el SDK real contra un servidor HTTP falso (el `Stubber` de botocore para Bedrock), que revisan los esquemas de herramientas enviados, la llamada a herramienta interpretada, el resultado devuelto y un 429 reintentado |
+| Google Vertex AI | **Solo mocks, nunca en vivo.** Solo pruebas del adaptador, sin prueba de cable: es el mismo SDK que Gemini (probado en vivo) con su backend de Vertex AI |
 
 - **Por qué Nemotron y no DeepSeek:** NVIDIA retiró el endpoint gratuito de DeepSeek. El modelo es solo `NVIDIA_MODEL_ID`, así que volver a DeepSeek no requiere cambiar código.
 - **Por qué Gemini 3.5 Flash-Lite:** el día de la prueba `gemini-3.8-flash` respondía 503 ("high demand"). Flash-Lite es gratuito, estable y soporta function calling. La página de precios de Google muestra los precios de pago de `gemini-3.8-flash` "through December 31, 2026"; conviene revisar el free tier después de esa fecha.

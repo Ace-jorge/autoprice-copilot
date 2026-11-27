@@ -1,6 +1,6 @@
 # AutoPrice Copilot
 
-> 🚧 **Work in progress.** This repository is being built phase by phase. Today it has the data schema, a dataset from Hugging Face, a baseline price model, three tools (including document search with citations), a LangGraph agent with memory and automatic fallback between two live LLM providers, compared with an evaluation, and an MCP server that exposes the tools.
+> 🚧 **Work in progress.** This repository is being built phase by phase. Today it has the data schema, a dataset from Hugging Face, a baseline price model, three tools (including document search with citations), a LangGraph agent with memory and automatic fallback between two live LLM providers, compared with an evaluation, an MCP server that exposes the tools, and adapters for five more LLM providers tested offline with mocks.
 
 AutoPrice Copilot will be an AI assistant that answers questions about used cars (fair price, comparison with similar listings, technical questions about models), aimed at the Mexican market. It is planned as the conversational layer of AutoPrice Radar, a separate ML project for car valuation.
 
@@ -13,7 +13,7 @@ AutoPrice Copilot will be an AI assistant that answers questions about used cars
 - `pricing/`: the `PriceModel` interface, a scikit-learn baseline and a stub where the AutoPrice Radar model will plug in.
 - `rag/`: document chunking, local embeddings (`sentence-transformers`, multilingual) and a ChromaDB index, behind a `Retriever` interface.
 - `tools/`: `estimate_price`, `search_similar_listings` and `search_docs`, implemented once, with structured errors for the LLM. `search_docs` says "not found" below a calibrated similarity threshold instead of returning weak matches.
-- `providers/`: `get_chat_model(provider)` returns a LangChain chat model for **NVIDIA NIM** (Nemotron) or **Google Gemini**.
+- `providers/`: `get_chat_model(provider)` returns a LangChain chat model for seven providers: **NVIDIA NIM** (Nemotron) and **Google Gemini**, tested live, and **OpenAI**, **Anthropic Claude**, **Amazon Bedrock**, **Google Vertex AI** and **Azure AI Foundry**, tested with mocks only. See [LLM providers](#llm-providers).
 - `agent/`: a **LangGraph** agent (4 nodes, 2 conditional edges) with per-session memory, retries with exponential backoff and automatic fallback to the other provider. When the documents do not cover a question, the code itself answers "I don't know", without asking the LLM again. Citations are appended by code.
 - `evals/` and `src/autoprice_copilot/evals/`: 20 evaluation cases (5 written by the project owner) and the metrics, tested offline. `scripts/run_evals.py` runs them against the live providers and writes [`docs/EVALS.md`](docs/EVALS.md).
 - `mcp_server/`: an **MCP** server (official `mcp` SDK, stdio) that exposes the same three tools to any MCP client, such as Claude Code.
@@ -65,6 +65,22 @@ uv run --env-file .env python scripts/ask.py --chat
 ```
 
 If your `.env` was copied before phase 4, it may still say `DEFAULT_PROVIDER=nvidia_nim`: your `.env` wins over the code defaults.
+
+## LLM providers
+
+The agent works with any of seven providers, chosen with `DEFAULT_PROVIDER` / `FALLBACK_PROVIDER` or `scripts/ask.py --provider <name>`. Adding one was a new adapter module and one line in the factory, without touching the tools or the agent.
+
+| Provider | `<name>` | How it was tested |
+|---|---|---|
+| NVIDIA NIM | `nvidia_nim` | **Live** |
+| Google Gemini | `gemini` | **Live** |
+| OpenAI | `openai` | Mocks, with wire tests |
+| Anthropic Claude | `anthropic` | Mocks, with wire tests |
+| Amazon Bedrock | `bedrock` | Mocks, with wire tests |
+| Azure AI Foundry | `azure_foundry` | Mocks, with wire tests |
+| Google Vertex AI | `vertex` | Mocks, adapter tests only (no wire test) |
+
+The five mock-only providers were **never called live**: none has a free tier without a payment method. Their variables, credentials, example models and known restrictions are in [`docs/PROVIDERS.md`](docs/PROVIDERS.md).
 
 ## MCP server
 
@@ -123,6 +139,8 @@ Same 20 cases, same prompt, temperature set to 0 and 3 repetitions per provider,
 | Tools, citations, LangGraph agent, memory, retries and fallback, provider factory, evaluation metrics | Automated tests with fake chat models (that can also fail on purpose), a fake `sleep` and fake SDK classes (no network, no keys) |
 | Chroma adapter in tests | Real ChromaDB in a temporary folder with fake embeddings (no model download) |
 | MCP server | **Live with Claude Code as client** (5 questions, 2026-11-26) and with `scripts/check_mcp_server.py` over stdio on the real data. Automated tests use the real MCP client, in memory and over a stdio subprocess, with test doubles behind the tools. The evaluation metrics above are the agent's, not MCP's |
+| OpenAI, Anthropic, Amazon Bedrock, Azure AI Foundry | **Mocks only, never live.** Adapter tests, plus wire tests: one agent turn through the real SDK against a fake HTTP server (botocore's `Stubber` for Bedrock), checking the tool schemas sent, the tool call parsed, the tool result sent back and a 429 retried |
+| Google Vertex AI | **Mocks only, never live.** Adapter tests only, no wire test: same SDK as Gemini (tested live) on its Vertex AI backend |
 
 - **Why Nemotron and not DeepSeek:** NVIDIA removed the free DeepSeek endpoint. The model is just `NVIDIA_MODEL_ID`, so switching back needs no code change.
 - **Why Gemini 3.5 Flash-Lite:** `gemini-3.8-flash` was returning 503 "high demand" on the test day. Flash-Lite is free, stable and supports function calling. Google's pricing page lists `gemini-3.8-flash` paid prices "through December 31, 2026"; check the free tier again after that date.
