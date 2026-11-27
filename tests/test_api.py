@@ -162,6 +162,17 @@ def test_chat_rejects_malformed_session_ids(
     assert model.calls == []
 
 
+def test_chat_rejects_unknown_fields(tools: list[BaseTool], client_for: ClientFor) -> None:
+    """A typo like ``sesion_id`` must not silently start a new conversation."""
+    model = FakeToolCallingModel(responses=[])
+    client = client_for(build_test_agent(tools, ("gemini", model)))
+
+    response = client.post("/chat", json={"question": "Hola", "sesion_id": "chat-1"})
+
+    assert response.status_code == 422
+    assert model.calls == []
+
+
 def test_chat_accepts_the_longest_allowed_question_and_session_id(
     tools: list[BaseTool], client_for: ClientFor
 ) -> None:
