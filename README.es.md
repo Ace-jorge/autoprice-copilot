@@ -1,30 +1,112 @@
 # AutoPrice Copilot
 
-> 🚧 **En construcción.** Este repositorio se construye por fases. Hoy tiene el esquema de datos, un dataset de Hugging Face, un modelo de precio baseline, tres herramientas (incluida la búsqueda en documentos con citas), un agente en LangGraph con memoria y respaldo automático entre dos proveedores de LLM en vivo, comparados con una evaluación, un servidor MCP que expone las herramientas y adaptadores para cinco proveedores de LLM más, probados sin red con mocks.
+Un asistente de IA para autos seminuevos, pensado para el mercado mexicano. Responde tres tipos de preguntas: cuánto vale un auto, qué anuncios se le parecen y qué revisar antes de comprarlo. Es la capa conversacional de AutoPrice Radar, un proyecto aparte de ML para valuación de autos, y un proyecto de portafolio para vacantes de AI Engineer.
 
-AutoPrice Copilot será un asistente de IA que responde preguntas sobre autos seminuevos (precio justo, comparación con anuncios similares, dudas técnicas de modelos), pensado para el mercado mexicano. Está planeado como la capa conversacional de AutoPrice Radar, un proyecto aparte de ML para valuación de autos.
+![Demo: el chat de Streamlit respondiendo una pregunta de precio, una comparación, una duda con fuentes de los documentos y un "no sé"](docs/assets/demo.gif)
 
 [Read in English](README.md)
 
-## Qué existe hoy
+**Stack:** Python · LLMs · Function Calling · RAG · Base de datos vectorial (ChromaDB) · Agentes de IA con LangGraph · MCP · NVIDIA NIM (Nemotron) y Google Gemini en vivo · OpenAI, Anthropic Claude, Amazon Bedrock, Google Vertex AI y Azure AI Foundry con mocks · FastAPI · Streamlit · Docker.
 
-- `schema.py`: `CarFeatures` (un auto sin su precio) y `CarListing` (características + precio), compartidos con AutoPrice Radar.
-- `data/`: mapeo del dataset de Hugging Face [`vumichien/kagglex-cohort4`](https://huggingface.co/datasets/vumichien/kagglex-cohort4) a `CarListing`.
-- `pricing/`: la interfaz `PriceModel`, un baseline con scikit-learn y un stub donde se conectará el modelo de AutoPrice Radar.
-- `rag/`: chunking de documentos, embeddings locales (`sentence-transformers`, multilingüe) y un índice en ChromaDB, detrás de la interfaz `Retriever`.
-- `tools/`: `estimate_price`, `search_similar_listings` y `search_docs`, implementadas una sola vez, con errores estructurados para el LLM. `search_docs` responde "no encontré" por debajo de un umbral de similitud calibrado en vez de devolver coincidencias débiles.
-- `providers/`: `get_chat_model(provider)` devuelve un modelo de chat de LangChain para siete proveedores: **NVIDIA NIM** (Nemotron) y **Google Gemini**, probados en vivo, y **OpenAI**, **Anthropic Claude**, **Amazon Bedrock**, **Google Vertex AI** y **Azure AI Foundry**, probados solo con mocks. Ver [Proveedores de LLM](#proveedores-de-llm).
-- `agent/`: un agente en **LangGraph** (4 nodos y 2 aristas condicionales) con memoria por sesión, reintentos con espera exponencial y respaldo automático al otro proveedor. Cuando los documentos no cubren la pregunta, el propio código responde "no sé", sin volver a preguntarle al LLM. Las citas las agrega el código.
-- `evals/` y `src/autoprice_copilot/evals/`: 20 casos de evaluación (5 escritos por el dueño del proyecto) y las métricas, probadas sin internet. `scripts/run_evals.py` los corre contra los proveedores en vivo y genera [`docs/EVALS.md`](docs/EVALS.md).
-- `mcp_server/`: un servidor **MCP** (SDK oficial `mcp`, stdio) que expone las mismas tres herramientas a cualquier cliente MCP, como Claude Code.
-- `config.py` (configuración desde variables de entorno) y `wiring.py` (arma el modelo de precio, las herramientas, los modelos de chat y el agente).
-- CI en Python 3.11 y 3.12: `ruff`, `import-linter` (reglas de arquitectura) y `pytest`.
+## Qué hace
 
-**Sobre los datos:** datos de EE.UU. como proxy; esquema listo para datos mexicanos de AutoPrice Radar. Los precios están en USD y nunca se convierten a pesos. La licencia (`apache-2.0`) es la que declara la ficha del dataset, y la ficha no documenta de dónde vienen los datos. Detalles, supuestos y métricas: [`docs/DATOS.md`](docs/DATOS.md).
+- **Tres herramientas, implementadas una sola vez** (`tools/`): `estimate_price` (un baseline de scikit-learn detrás de la interfaz `PriceModel`), `search_similar_listings` (anuncios reales de un dataset de Hugging Face) y `search_docs` (RAG sobre 27 documentos en español con embeddings locales y ChromaDB). Por debajo de un umbral de similitud calibrado, `search_docs` dice "no encontré" en vez de devolver coincidencias débiles.
+- **Un agente en LangGraph** (`agent/`) elige las herramientas con function calling. Guarda memoria por sesión, reintenta con espera exponencial y pasa solo al otro proveedor de LLM si uno falla. Las citas las agrega el código, y cuando los documentos no cubren la pregunta, el propio código responde "no sé".
+- **Siete proveedores de LLM detrás de una sola factory** (`providers/`): NVIDIA NIM y Gemini probados en vivo y comparados con una evaluación; cinco más probados con mocks.
+- **Cuatro puntos de entrada sobre el mismo código:** una API HTTP (FastAPI), una demo web (Streamlit), un servidor MCP para clientes como Claude Code y un script de línea de comandos. Ninguno repite lógica.
+- **Una imagen de Docker** con los datos, el modelo de precio y el índice de documentos construidos adentro, así que `docker build` y `docker run` son toda la demo.
+
+**Sobre los datos:** datos de EE. UU. como proxy; esquema listo para datos mexicanos de AutoPrice Radar. Los precios están en USD y nunca se convierten a pesos. El dataset es [`vumichien/kagglex-cohort4`](https://huggingface.co/datasets/vumichien/kagglex-cohort4); su licencia (`apache-2.0`) es la que declara la ficha del dataset, y la ficha no documenta de dónde vienen los datos. Detalles, supuestos y métricas: [`docs/DATOS.md`](docs/DATOS.md).
 
 **Sobre los documentos:** los 27 documentos en español de `data_docs/` (trámites de compra en México, inspección, mantenimiento, conceptos técnicos) son **de elaboración propia**, con fines de demostración: ningún dataset de reseñas o fichas de autos en Hugging Face tenía una licencia confiable. No incluyen fichas técnicas de modelos ni cifras, así que preguntas como "¿cuántos caballos tiene el modelo X?" se responden con "no sé".
 
-## Instalación
+## Arquitectura
+
+Hexagonal ligera: las herramientas dependen solo de interfaces (puertos), y `wiring.py` es el único lugar que elige las implementaciones concretas (adaptadores). Las flechas son imports, y `import-linter` las revisa en CI (34 contratos).
+
+```mermaid
+flowchart TD
+    subgraph entry["Puntos de entrada"]
+        api["api/ (FastAPI)<br/>POST /chat"]
+        app["app/streamlit_app.py<br/>(Streamlit)"]
+        mcp["mcp_server/<br/>(MCP, stdio)"]
+        cli["scripts/ask.py<br/>scripts/run_evals.py"]
+    end
+    wiring["wiring.py<br/>(raíz de composición)"]
+    agent["agent/<br/>LangGraph: memoria, reintentos, respaldo, citas"]
+    tools["tools/<br/>estimate_price · search_similar_listings · search_docs"]
+    subgraph ports["Puertos"]
+        pm["PriceModel"]
+        ret["Retriever"]
+        chat["get_chat_model()"]
+    end
+    subgraph adapters["Adaptadores"]
+        baseline["BaselinePriceModel (scikit-learn)<br/>AutoPriceRadarModel (stub)"]
+        chroma["ChromaRetriever<br/>(ChromaDB + embeddings locales)"]
+        llms["NVIDIA NIM · Gemini (en vivo)<br/>OpenAI · Anthropic · Bedrock · Vertex AI · Azure AI Foundry (mocks)"]
+    end
+    api --> agent
+    app --> agent
+    cli --> agent
+    mcp --> tools
+    api -. arma con .-> wiring
+    app -. arma con .-> wiring
+    mcp -. arma con .-> wiring
+    agent --> tools
+    agent --> chat
+    tools --> pm
+    tools --> ret
+    pm --- baseline
+    ret --- chroma
+    chat --- llms
+```
+
+El grafo del agente, dibujado a partir del grafo compilado real (`build_agent_graph(...).get_graph().draw_mermaid()`); las flechas punteadas son aristas condicionales:
+
+```mermaid
+graph TD;
+	__start__([__start__])
+	call_llm(call_llm)
+	run_tools(run_tools)
+	answer_no_docs(answer_no_docs)
+	give_up(give_up)
+	__end__([__end__])
+	__start__ --> call_llm;
+	call_llm -.-> __end__;
+	call_llm -.-> give_up;
+	call_llm -.-> run_tools;
+	run_tools -.-> answer_no_docs;
+	run_tools -.-> call_llm;
+	answer_no_docs --> __end__;
+	give_up --> __end__;
+```
+
+- `call_llm`: llama a los proveedores en orden (el de por defecto y luego el de respaldo), con reintentos.
+- `run_tools`: ejecuta las herramientas que pidió el LLM y le devuelve sus resultados (o errores estructurados).
+- `answer_no_docs`: el turno solo buscó en los documentos y no encontró nada, así que el código responde "no sé" sin volver a llamar al LLM.
+- `give_up`: una respuesta del LLM que no se puede usar (por ejemplo, una llamada a herramienta sin id). Se quita de la memoria para que la sesión pueda seguir.
+
+## Inicio rápido con Docker
+
+Requiere Docker. El build descarga el dataset y el modelo de embeddings de Hugging Face (necesita internet, no necesita llaves), entrena el baseline y construye el índice: la primera vez tardó unos 20 minutos en una laptop con Windows y Docker Desktop (casi todo es instalar ~2.5 GB de dependencias de Python y exportar la imagen) y la imagen pesa 4.15 GB.
+
+1. Copia `.env.example` a `.env` (guárdalo como UTF-8 **sin BOM**) y llena `NVIDIA_API_KEY` (build.nvidia.com) y `GOOGLE_API_KEY` (Google AI Studio). Usa cuentas gratuitas: sin método de pago en NVIDIA y un proyecto de Google **sin facturación**, para que un error nunca cueste dinero.
+2. Construye y corre:
+
+```bash
+docker build -t autoprice-copilot .
+
+# API en http://localhost:8000 (documentación OpenAPI en /docs)
+docker run --rm -p 8000:8000 --env-file .env autoprice-copilot
+
+# o la demo de Streamlit en http://localhost:8501
+docker run --rm -p 8501:8501 --env-file .env --no-healthcheck autoprice-copilot \
+  streamlit run app/streamlit_app.py --server.address 0.0.0.0
+```
+
+Las llaves entran al contenedor solo al correrlo (`--env-file`); `.dockerignore` deja `.env` fuera de la imagen. El contenedor corre con un usuario sin privilegios de root y no vuelve a conectarse a Hugging Face después del build (`HF_HUB_OFFLINE=1`). La API tarda unos un minuto en arrancar (carga PyTorch, el modelo de embeddings, los anuncios y el índice); `docker ps` la muestra `healthy` cuando `/health` responde. El contenedor de Streamlit se corre con `--no-healthcheck` porque el chequeo de salud de la imagen llama al puerto de la API.
+
+## Instalación sin Docker
 
 Requiere [uv](https://docs.astral.sh/uv/).
 
@@ -36,27 +118,74 @@ uv run ruff format --check .
 uv run lint-imports
 ```
 
-Descargar los datos y entrenar el baseline (necesita internet, no necesita llaves):
+Para correr las pruebas no se necesita ninguna llave. Después descarga los datos, entrena el baseline y construye el índice de documentos (necesita internet, no necesita llaves; la primera vez descarga el modelo de embeddings, unos 470 MB, a la caché de Hugging Face fuera del repo):
 
 ```bash
 uv run python scripts/download_data.py
 uv run python scripts/train_price_model.py
-```
-
-Construir el índice de documentos (la primera vez descarga el modelo de embeddings, unos 470 MB, a la caché de Hugging Face fuera del repo; no necesita llaves):
-
-```bash
 uv run python scripts/build_index.py
 uv run python scripts/check_retrieval.py   # opcional: puntuaciones para calibrar RAG_MIN_SCORE
 ```
 
-La configuración se lee solo de variables de entorno (ver `.env.example`). Para usar un archivo `.env` local: `uv run --env-file .env <comando>`. Para correr las pruebas no se necesita ninguna llave.
+La configuración se lee solo de variables de entorno (ver `.env.example`). Para usar un archivo `.env` local: `uv run --env-file .env <comando>`. Si copiaste tu `.env` antes de la fase 4, puede que todavía diga `DEFAULT_PROVIDER=nvidia_nim`: tu `.env` manda sobre los valores por defecto del código.
 
-## Preguntarle al agente en vivo
+## Preguntarle al agente
 
-1. Copia `.env.example` a `.env` (guárdalo como UTF-8 **sin BOM**) y llena `NVIDIA_API_KEY` (build.nvidia.com) y `GOOGLE_API_KEY` (Google AI Studio). Usa cuentas gratuitas: sin método de pago en NVIDIA y un proyecto de Google **sin facturación**, para que un error nunca cueste dinero.
-2. Descarga los datos, entrena el baseline y construye el índice de documentos (arriba).
-3. Corre el set fijo de preguntas, tu propia pregunta o una conversación con memoria. Sin `--provider` responde `DEFAULT_PROVIDER` (Gemini, elegido por la evaluación) y, si falla, entra `FALLBACK_PROVIDER` (NVIDIA NIM); con `--provider X` se usa solo X:
+Si no eliges proveedor, responde `DEFAULT_PROVIDER` (Gemini, elegido por la evaluación) y, si falla, entra `FALLBACK_PROVIDER` (NVIDIA NIM).
+
+### API HTTP (FastAPI)
+
+```bash
+uv run --env-file .env uvicorn --factory autoprice_copilot.api.main:build_app --port 8000
+```
+
+`POST /chat` recibe una pregunta y un `session_id` opcional. Sin él, el servidor empieza una conversación nueva y devuelve su id; mándalo de vuelta para seguir en la misma conversación (el agente la recuerda).
+
+bash en Linux, macOS o WSL (Git Bash en Windows no manda los acentos en UTF-8; ahí usa el ejemplo de PowerShell):
+
+```bash
+curl -s http://localhost:8000/chat -H "Content-Type: application/json" \
+  -d '{"question": "¿Cuánto vale un Toyota Camry 2018 automático con 80,000 km?"}'
+```
+
+PowerShell:
+
+```powershell
+$body = @{ question = "¿Cuánto vale un Toyota Camry 2018 automático con 80,000 km?" } | ConvertTo-Json
+$first = Invoke-RestMethod -Method Post -Uri http://localhost:8000/chat -ContentType "application/json; charset=utf-8" -Body ([Text.Encoding]::UTF8.GetBytes($body))
+$first.answer
+$body = @{ question = "¿Y si tuviera 120,000 km?"; session_id = $first.session_id } | ConvertTo-Json
+(Invoke-RestMethod -Method Post -Uri http://localhost:8000/chat -ContentType "application/json; charset=utf-8" -Body ([Text.Encoding]::UTF8.GetBytes($body))).answer
+```
+
+La respuesta:
+
+```json
+{
+  "session_id": "3f2c...",
+  "answer": "... (con las fuentes al final cuando se usaron documentos)",
+  "status": "answered",
+  "completed": true,
+  "provider": "gemini",
+  "sources": [{"document_id": "...", "title": "...", "section": "...", "chunk_index": 0, "text": "...", "score": 0.89}],
+  "tool_calls": [{"name": "estimate_price", "arguments": {"make": "Toyota", "model": "Camry", "...": "..."}}]
+}
+```
+
+- `status` es `answered`, `no_docs` (el "no sé" que escribe el código), `incomplete` o `providers_failed`. Un turno que no se pudo responder sigue siendo HTTP 200, con `completed: false` y un mensaje para el usuario: la petición funcionó, el LLM no.
+- Las preguntas miden de 1 a 2,000 caracteres y el `session_id` de 1 a 64 letras, dígitos, `_` o `-`; cualquier otra cosa es un 422.
+- La respuesta nunca incluye mensajes de error de los proveedores ni la salida cruda de las herramientas.
+- `GET /health` responde `{"status": "ok", "providers": [...]}` sin llamar al LLM.
+
+### Demo web (Streamlit)
+
+```bash
+uv run --env-file .env streamlit run app/streamlit_app.py
+```
+
+Un chat en español. Cada pestaña del navegador es su propia conversación, "Nueva conversación" empieza otra, y "Detalles" debajo de cada respuesta muestra el proveedor, el estado y las herramientas que se llamaron con sus argumentos.
+
+### Línea de comandos
 
 ```bash
 uv run --env-file .env python scripts/ask.py --provider nvidia_nim
@@ -64,7 +193,7 @@ uv run --env-file .env python scripts/ask.py --provider gemini --pause 10 "¿Cu�
 uv run --env-file .env python scripts/ask.py --chat
 ```
 
-Si copiaste tu `.env` antes de la fase 4, puede que todavía diga `DEFAULT_PROVIDER=nvidia_nim`: tu `.env` manda sobre los valores por defecto del código.
+Sin pregunta corre un set fijo de preguntas y revisa qué herramientas eligió el LLM; con `--provider X` se usa solo X, sin respaldo.
 
 ## Proveedores de LLM
 
@@ -96,16 +225,26 @@ Los resultados salen como JSON estructurado con un esquema de salida publicado; 
 
 **Por MCP, las citas y el "no sé" dependen del cliente.** En el agente, el código agrega las fuentes y responde "no sé" por su cuenta. Por MCP, la respuesta la escribe el LLM del cliente: el servidor le entrega los datos para hacerlo (fuentes, `found: false` con una nota) e instrucciones cortas al conectarse.
 
-Después de descargar los datos, entrenar el baseline y construir el índice (ver Instalación):
+Después de descargar los datos, entrenar el baseline y construir el índice (ver "Instalación sin Docker"):
 
 ```bash
 uv run python scripts/check_mcp_server.py   # lanza el servidor real por stdio y llama a cada herramienta, sin LLM
 claude mcp add --scope local autoprice -e HF_HUB_OFFLINE=1 -- uv --directory <ruta-al-repo> run python -m autoprice_copilot.mcp_server
 ```
 
-Luego abre Claude Code, revisa `/mcp` y pregunta, por ejemplo, "¿Cuánto vale un Toyota Camry 2018 automático con 80,000 km?". `--scope local` guarda la configuración en tus ajustes de usuario, no en el repositorio. El servidor tarda unos 30 s en arrancar (carga PyTorch, el modelo de embeddings y Chroma), así que espera a que `/mcp` lo muestre conectado. **Limitación conocida:** Claude Code espera como máximo 30 s a que un servidor MCP conecte, y este servidor necesitó de 24 a 27 s en la prueba en vivo. 2 de las 6 corridas de una sola pregunta (`claude -p`) llegaron a ese límite, y las dos fueron la pregunta de comparación ("Muéstrame autos parecidos a un Honda Civic 2019 manual.", la primera corrida y su repetición; el límite depende del tiempo de arranque, no de la pregunta): Claude no tuvo herramientas y respondió con lo que él sabe, sin anuncios. Las otras 4 corridas usaron las herramientas, citaron los documentos, dijeron "no sé" cuando los documentos no tenían nada y dejaron los precios en USD. (#7)
+Luego abre Claude Code, revisa `/mcp` y pregunta, por ejemplo, "¿Cuánto vale un Toyota Camry 2018 automático con 80,000 km?". `--scope local` guarda la configuración en tus ajustes de usuario, no en el repositorio.
 
-**Problema conocido:** `search_similar_listings` empareja los modelos por palabras completas, así que "CX-5" también encuentra anuncios "CX-30 2.5 ..." (el "5" sale de "2.5"), y esos anuncios entran en la mediana de precio. Esa búsqueda viene de la fase 2 y está pendiente de corregir. (#6)
+**Abre Claude Code con un límite de conexión MCP más largo.** El servidor carga PyTorch, el modelo de embeddings, los anuncios y el índice de Chroma antes de responder, lo que tardó de 22 a 58 s en las pruebas en vivo, y Claude Code espera solo 30 s por defecto. Su variable `MCP_TIMEOUT` (en milisegundos) sube ese límite:
+
+```bash
+MCP_TIMEOUT=120000 claude              # bash
+```
+
+```powershell
+$env:MCP_TIMEOUT = "120000"; claude    # PowerShell
+```
+
+Probado en vivo el 2026-11-27: con `MCP_TIMEOUT=60000`, 6 de 6 corridas de una sola pregunta (`claude -p`) conectaron, en 21.8 a 58.0 s (4 de ellas por encima de los 30 s por defecto). Usaron las herramientas, citaron los documentos, dijeron "no sé" cuando los documentos no tenían nada y dejaron los precios en USD. Una corrida más con `120000` conectó en 26.6 s; ese es el valor recomendado, porque 58 s quedó cerca de 60. Sin la variable, en la fase 5, 2 de 6 corridas llegaron al límite de 30 s y Claude respondió con lo que él sabe, sin anuncios. (#7)
 
 ## Evaluación: NVIDIA NIM vs Gemini
 
@@ -138,12 +277,28 @@ Los mismos 20 casos, el mismo prompt, temperatura configurada en 0 y 3 repeticio
 | Embeddings `intfloat/multilingual-e5-small` + ChromaDB | **En vivo** (local): índice de los documentos reales y calibración del umbral con 20 preguntas |
 | Herramientas, citas, agente LangGraph, memoria, reintentos y respaldo, factory de proveedores, métricas de la evaluación | Pruebas automáticas con modelos de chat falsos (que también pueden fallar a propósito), un `sleep` falso y clases de SDK falsas (sin red ni llaves) |
 | Adaptador de Chroma en las pruebas | ChromaDB real en una carpeta temporal con embeddings falsos (sin descargar el modelo) |
-| Servidor MCP | **En vivo con Claude Code como cliente** (5 preguntas, 2026-11-26) y con `scripts/check_mcp_server.py` por stdio sobre los datos reales. Las pruebas automáticas usan el cliente MCP real, en memoria y por un subproceso stdio, con dobles de prueba detrás de las herramientas. Las métricas de la evaluación de arriba son del agente, no de MCP |
+| Servidor MCP | **En vivo con Claude Code como cliente** (5 preguntas, 2026-11-26; la solución con `MCP_TIMEOUT` en 7 corridas más, 2026-11-26) y con `scripts/check_mcp_server.py` por stdio sobre los datos reales. Las pruebas automáticas usan el cliente MCP real, en memoria y por un subproceso stdio, con dobles de prueba detrás de las herramientas. Las métricas de la evaluación de arriba son del agente, no de MCP |
+| FastAPI (`POST /chat`, `GET /health`) | **En vivo**, en local con `uvicorn` y dentro del contenedor de Docker, con Gemini y NVIDIA NIM, incluido un segundo turno en la misma sesión (2026-11-26/27). Pruebas automáticas con `TestClient` sobre el agente real con modelos de chat falsos: sesiones, validación, proveedores que fallan, "no sé", detalles de error ocultos, errores de arranque |
+| Demo de Streamlit | **En vivo**, en local y dentro del contenedor de Docker (el GIF de arriba). Pruebas automáticas con `AppTest` de Streamlit (sin navegador) sobre un agente falso |
+| Imagen de Docker | **Construida y corrida en local** (Docker Desktop en Windows, 2026-11-26/27): chequeo de salud, API y Streamlit. **No se construye en CI** (descargaría los datos y el modelo en cada build) |
 | OpenAI, Anthropic, Amazon Bedrock, Azure AI Foundry | **Solo mocks, nunca en vivo.** Pruebas del adaptador y pruebas de cable: un turno del agente con el SDK real contra un servidor HTTP falso (el `Stubber` de botocore para Bedrock), que revisan los esquemas de herramientas enviados, la llamada a herramienta interpretada, el resultado devuelto y un 429 reintentado |
 | Google Vertex AI | **Solo mocks, nunca en vivo.** Solo pruebas del adaptador, sin prueba de cable: es el mismo SDK que Gemini (probado en vivo) con su backend de Vertex AI |
 
 - **Por qué Nemotron y no DeepSeek:** NVIDIA retiró el endpoint gratuito de DeepSeek. El modelo es solo `NVIDIA_MODEL_ID`, así que volver a DeepSeek no requiere cambiar código.
 - **Por qué Gemini 3.5 Flash-Lite:** el día de la prueba `gemini-3.8-flash` respondía 503 ("high demand"). Flash-Lite es gratuito, estable y soporta function calling. La página de precios de Google muestra los precios de pago de `gemini-3.8-flash` "through December 31, 2026"; conviene revisar el free tier después de esa fecha.
 - **Free tier de Gemini y tus datos:** en el free tier Google puede usar las preguntas para mejorar sus productos. No envíes datos personales.
-- **Limitación conocida:** el baseline devuelve un precio aunque la marca o el modelo no existan en los datos (los trata como faltantes), así que `estimate_price` no puede avisarle al LLM que el auto es desconocido. `search_similar_listings` sí lo dice (`total_matches = 0`).
-- **Limitación conocida (RAG):** cuando el agente buscó en los documentos y no encontró nada, el propio código responde "no sé". Pero el código no puede obligar al LLM a buscar: en la evaluación, Nemotron rechazó dos preguntas de autos como "fuera de tema" sin buscar (ver `docs/EVALS.md`).
+
+## Problemas y limitaciones conocidos
+
+- **#6:** `search_similar_listings` empareja los modelos por palabras completas, así que "CX-5" también encuentra anuncios "CX-30 2.5 ..." (el "5" sale de "2.5"), y esos anuncios entran en la mediana de precio. Esa búsqueda viene de la fase 2 y está pendiente de corregir; corregirla implica repetir la evaluación.
+- **#7:** el servidor MCP tarda de 22 a 58 s en arrancar, cerca del límite de conexión de 30 s que Claude Code usa por defecto. La solución temporal está arriba (`MCP_TIMEOUT`); la solución de fondo (anunciar las herramientas primero y cargar lo pesado después) se pospuso porque cambia la regla de "fallar al arrancar si falta algo".
+- **La memoria vive en el proceso.** La API y la demo de Streamlit guardan la memoria de cada sesión en memoria: se pierde al reiniciar y no se comparte entre procesos, por eso la API corre con un solo worker de uvicorn. Dos peticiones de la **misma** sesión al mismo tiempo podrían mezclarse; la demo es para un usuario.
+- **El baseline devuelve un precio aunque la marca o el modelo no existan en los datos** (los trata como faltantes), así que `estimate_price` no puede avisarle al LLM que el auto es desconocido. `search_similar_listings` sí lo dice (`total_matches = 0`).
+- **RAG:** cuando el agente buscó en los documentos y no encontró nada, el propio código responde "no sé". Pero el código no puede obligar al LLM a buscar: en la evaluación, Nemotron rechazó dos preguntas de autos como "fuera de tema" sin buscar (ver `docs/EVALS.md`).
+
+## Documentos del proyecto
+
+- [`docs/PROYECTO.md`](docs/PROYECTO.md): la especificación (restricciones, esquema, reglas de arquitectura, fases), en inglés.
+- [`docs/DATOS.md`](docs/DATOS.md), [`docs/EVALS.md`](docs/EVALS.md), [`docs/PROVIDERS.md`](docs/PROVIDERS.md): datos, evaluación y configuración de proveedores.
+- `docs/flujo/fase-N/`: cómo se planeó, revisó, decidió e implementó cada fase entre tres agentes (desarrollador, revisor y coordinador).
+- `docs/explicaciones/fase-N.md`: una explicación en español sencillo de cada fase, escrita para el dueño del proyecto.
