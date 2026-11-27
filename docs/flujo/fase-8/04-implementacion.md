@@ -416,3 +416,184 @@ uv run lint-imports           → Contracts: 34 kept, 0 broken.
 ```
 
 No file in `src/`, `tests/`, `Dockerfile`, `.gitattributes`, `.env.example`, `data_docs/`, `evals/` or `docs/EVALS.md` changed.
+
+---
+
+# After addendum 1
+
+> Applies `03-decision.md` Addendum 1 (APPROVED WITH CHANGES: options A + B + C). Sections 0–8 above stay as the historical record.
+
+## 9.1 Correction to sections 0 and 4
+
+On the host, the quotes of `EMBEDDING_QUERY_PREFIX="query: "` are removed by **`uv run --env-file`'s parser**, not by pydantic-settings. `Settings` has no `env_file`, so pydantic-settings never reads `.env` (the coordinator verified this in A1). The conclusion does not change. `docs/DATOS.md` and the explanation say it correctly.
+
+## 9.2 What was done
+
+| Instruction | Commit | Change |
+|---|---|---|
+| A4.4 (C), written first | `925d85e` | `tests/test_config.py::test_env_example_values_read_the_same_with_uv_and_docker`: every non-comment line of `.env.example` must match `NAME=value`, and the value must have no quotes (`QUOTE_CHARACTERS` imported from `config.py`), no leading or trailing whitespace, and no ` #`. On failure it names the variables. Failure on the old `.env.example` in 9.3 |
+| A4.3 (B) | `925d85e` | `.env.example`: the two prefix lines and the "Quoted on purpose" comment were replaced by a 3-line comment. The comment says the prefixes use the code defaults, must not be set, and explains why |
+| A4.1 (A) | `e97c760` | `config.py`: `QUOTE_CHARACTERS = ('"', "'")`; `field_validator("embedding_query_prefix", "embedding_document_prefix")` raises `ValueError` when the value starts with a quote. The message names the variable, shows the value with `repr`, says that `docker run --env-file` passes quotes literally, and says to remove the quotes or delete the line. The comment above the fields now explains why they must not be set from `.env` |
+| A4.2 (A tests) | `e97c760` | `test_quoted_query_prefix_is_rejected_naming_docker_env_file` (`'"query: "'`, the message contains `EMBEDDING_QUERY_PREFIX`, `--env-file` and the `repr`); `test_single_quoted_document_prefix_is_rejected` (`"'passage: '"`); `test_unquoted_custom_prefix_is_accepted_with_its_trailing_space` (`"consulta: "`) |
+| A4.5 | `9de8110` | `check_retrieval.py` header: `Embedding model: <id>@<revision> \| query prefix: 'query: ' \| document prefix: 'passage: ' \| top_k: 4` |
+| A4.6 | `e43be06` | `docs/DATOS.md`, new subsection "Reproducibility of the index": cause, evidence table, impact on "I don't know", fix, the two comparison modes (index and deployment), the diff procedure, and the note on issue #16 |
+| A4.7 | `e43be06` | Both READMEs: one Docker sentence (no quotes, do not set the prefixes); one configuration sentence (a `.env` copied before phase 8 must delete the two lines); the `check_retrieval.py` setup comment; the Chroma row of "Tested live vs. with mocks"; known issues: #13 removed, #16 and #15 added |
+| A4.9 | — | Issue **#16** (`enhancement`): "search_docs query written by the LLM varies between runs, so cited fragments vary". It has the evidence from 3.5 and 3.7, says it is not the cause of #13, and lists the options. Issue **#15** (CRLF) was created earlier; its body was edited so it no longer points to a `docs/DATOS.md` section that did not exist yet |
+| A4.10 | (this commit) | `docs/explicaciones/fase-8.md` |
+
+The edited files keep their CRLF endings in the working copy, so the diffs show only the changed lines (see #15).
+
+## 9.3 C fails on the old `.env.example` (written before B)
+
+```text
+uv run pytest -q tests/test_config.py -k env_example
+>       assert problems == [], f"Write these .env.example values without quotes: {problems}"
+E       AssertionError: Write these .env.example values without quotes: ['EMBEDDING_QUERY_PREFIX', 'EMBEDDING_DOCUMENT_PREFIX']
+E       assert ['EMBEDDING_Q...UMENT_PREFIX'] == []
+tests\test_config.py:316: AssertionError
+1 failed, 49 deselected in 5.52s
+```
+
+After B: `uv run pytest -q tests/test_config.py` → `50 passed`. After A and its three tests: `53 passed`.
+
+## 9.4 Verification (A4.8)
+
+**(a) Image rebuilt from the branch:** `docker build -t autoprice-copilot:fase-8 .` → exit 0, 2 min 46 s.
+
+**(b) A quoted prefix now fails at startup:**
+
+```text
+docker run --rm -e 'EMBEDDING_QUERY_PREFIX="query: "' autoprice-copilot:fase-8 python scripts/check_retrieval.py
+pydantic_core._pydantic_core.ValidationError: 1 validation error for Settings
+embedding_query_prefix
+  Value error, EMBEDDING_QUERY_PREFIX starts with a quote: '"query: "'. `docker run --env-file` passes quotes literally. Remove the quotes or delete the EMBEDDING_QUERY_PREFIX line from .env (the default already includes the trailing space the model needs). [type=value_error, input_value='"query: "', input_type=str]
+exit=1
+```
+
+**The user's `.env`.** The user commented out the two prefix lines with `#` (A3.2). Docker's and uv's env-file readers both ignore comment lines. I checked this without opening `.env`, by printing only the two prefix settings (public defaults) in a container started with it:
+
+```text
+docker run --rm --env-file .env autoprice-copilot:fase-8 python -c "...print(repr(s.embedding_query_prefix), repr(s.embedding_document_prefix))"
+'query: ' 'passage: '
+```
+
+**(c) Index mode and deployment mode against the host.** The user's `.env` was already fixed, so deployment mode uses the real `--env-file .env`, exactly as in the README. The script prints no keys.
+
+```text
+uv run python scripts/check_retrieval.py > <scratch>/a-host.txt
+docker run --rm autoprice-copilot:fase-8 python scripts/check_retrieval.py > <scratch>/a-image-index.txt
+docker run --rm --env-file .env autoprice-copilot:fase-8 python scripts/check_retrieval.py > <scratch>/a-image-deploy.txt
+
+--- index mode: diff --strip-trailing-cr a-host.txt a-image-index.txt
+1,2c1,2
+< Platform: Windows-11-10.0.26300-SP0
+< Python: 3.12.10
+---
+> Platform: Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.41
+> Python: 3.12.16
+--- deployment mode: diff --strip-trailing-cr a-host.txt a-image-deploy.txt
+(same two lines only)
+```
+
+The `Embedding model` line, with both prefixes, the calibration table and the 20 top-k lines are identical in both modes.
+
+**(d) 5 + 5 replay through the API after the fix** (Gemini, no `session_id`, 8 s pause; host `uv run --env-file .env uvicorn ...`, container `docker run -d -p 8001:8000 --env-file .env autoprice-copilot:fase-8`). All 10 calls were answered by `gemini` with `status=answered`, with one `search_docs` call per turn:
+
+```text
+host #1  'REPUVE revisar antes de comprar auto usado'      → repuve-consulta, inspeccion-exterior-interior, repuve-consulta, prueba-de-manejo
+host #2  'REPUVE que revisar antes de comprar auto usado'  → repuve-consulta, inspeccion-exterior-interior, repuve-consulta, prueba-de-manejo
+host #3  'REPUVE revisar antes de comprar auto usado'      → repuve-consulta, inspeccion-exterior-interior, repuve-consulta, prueba-de-manejo
+host #4  'repuve que revisar antes de comprar'             → repuve-consulta, repuve-consulta, repuve-consulta, escaner-obd2
+host #5  'REPUVE antes de comprar auto usado que revisar'  → repuve-consulta, repuve-consulta, inspeccion-exterior-interior, inspeccion-exterior-interior
+image #1 'REPUVE que revisar antes de comprar auto usado'  → repuve-consulta, inspeccion-exterior-interior, repuve-consulta, prueba-de-manejo
+image #2 'REPUVE que revisar antes de comprar auto usado'  → (same as image #1)
+image #3 'REPUVE que revisar antes de comprar auto usado'  → (same as image #1)
+image #4 'REPUVE revisar antes de comprar auto usado'      → repuve-consulta, inspeccion-exterior-interior, repuve-consulta, prueba-de-manejo
+image #5 'REPUVE que revisar antes de comprar auto usado'  → (same as image #1)
+```
+
+Two queries occur in both environments, and both get the **same sources** on the host and in the container:
+
+- `REPUVE que revisar antes de comprar auto usado`: host #2 and image #1, #2, #3, #5;
+- `REPUVE revisar antes de comprar auto usado`: host #1, #3 and image #4.
+
+Before the fix, the first of these gave `tipos-de-combustible` in the container (3.5). `tipos-de-combustible` no longer appears. The host's different queries (#4, #5) still cite different fragments, which is issue #16.
+
+**(e) "I don't know" restored in the container** (deployment mode, from `a-image-deploy.txt`):
+
+```text
+| 14 | ¿Cuántos kilómetros por litro rinde un Nissan Versa 2020? | sin respuesta | 0.821 | mantenimiento-preventivo:1 | no |
+Covered: min 0.871, max 0.936
+Not covered: min 0.708, max 0.824
+Groups separated. Suggested threshold (middle of the gap): 0.848
+```
+
+Question 14 is back to 0.821, below 0.85, as in `docs/DATOS.md`. The whole calibration table equals the one in `docs/DATOS.md`.
+
+## 9.5 Changes compared to the plan and the addendum
+
+1. **Deployment mode used the user's real `.env`**, not a scratch env file without keys. A4.8(c) allows the scratch file only "until the user has edited their `.env`". The user had already commented out the two lines, which also makes deployment mode match the README's command exactly.
+2. **C imports `QUOTE_CHARACTERS` from `config.py`** instead of defining its own tuple: the same constant decides what counts as a quote in A and in C (DRY).
+3. **The user commented out the lines instead of deleting them.** That is equivalent for both readers (lines that start with `#` are comments). The READMEs and `docs/DATOS.md` say "delete" (as A4.7 asks); `docs/DATOS.md` adds "or comment them out with `#`".
+
+## 9.6 How to run it (Windows PowerShell)
+
+```powershell
+cd <path-to-repo>
+git switch fase-8-rag-index-reproducibility
+uv sync
+
+# Tests, lint, contracts
+uv run pytest
+uv run ruff check .
+uv run ruff format --check .
+uv run lint-imports
+
+# Upgrade your .env: delete (or comment out with #) these two lines if they are there
+#   EMBEDDING_QUERY_PREFIX="query: "
+#   EMBEDDING_DOCUMENT_PREFIX="passage: "
+
+# Compare host and image (index mode, then deployment mode)
+docker build -t autoprice-copilot .
+uv run --env-file .env python scripts/check_retrieval.py | Out-File -Encoding utf8 host.txt
+docker run --rm autoprice-copilot python scripts/check_retrieval.py | Out-File -Encoding utf8 image-index.txt
+docker run --rm --env-file .env autoprice-copilot python scripts/check_retrieval.py | Out-File -Encoding utf8 image-deploy.txt
+git diff --no-index --ignore-cr-at-eol host.txt image-index.txt     # only Platform / Python differ
+git diff --no-index --ignore-cr-at-eol host.txt image-deploy.txt    # only Platform / Python differ
+
+# The fail-fast guard
+docker run --rm -e 'EMBEDDING_QUERY_PREFIX="query: "' autoprice-copilot python scripts/check_retrieval.py   # fails, names --env-file
+```
+
+## 9.7 Test results
+
+```text
+uv run pytest                 → 508 passed in 53.25s   (504 + 4 new in tests/test_config.py)
+uv run ruff check .           → All checks passed!
+uv run ruff format --check .  → 97 files already formatted
+uv run lint-imports           → Contracts: 34 kept, 0 broken.
+```
+
+No existing test was modified; `tests/test_config.py` only gained the four tests and their constants.
+
+## 9.8 Scope check (A4.11)
+
+`git diff --stat main` with this report and the explanation staged, i.e. the whole phase. The line count of this file grows slightly with this very section:
+
+```text
+ .env.example                                 |   6 +-
+ README.es.md                                 |  11 +-
+ README.md                                    |  11 +-
+ docs/DATOS.md                                |  39 ++
+ docs/explicaciones/fase-8.md                 | 165 ++++++++
+ docs/flujo/fase-8/01-plan.md                 | 190 +++++++++
+ docs/flujo/fase-8/02-revision-antigravity.md |  79 ++++
+ docs/flujo/fase-8/03-decision.md             | 233 +++++++++++
+ docs/flujo/fase-8/04-implementacion.md       | 581 +++++++++++++++++++++++++++
+ scripts/check_retrieval.py                   |  86 +++-
+ src/autoprice_copilot/config.py              |  25 +-
+ tests/test_config.py                         |  62 ++-
+ 12 files changed, 1462 insertions(+), 26 deletions(-)
+```
+
+Every file is in the A5 list. `git diff --name-only main -- src/autoprice_copilot/rag src/autoprice_copilot/wiring.py src/autoprice_copilot/tools src/autoprice_copilot/agent Dockerfile .gitattributes data_docs evals docs/EVALS.md` prints nothing: **`rag/`, `wiring.py`, `tools/`, `agent/`, the `Dockerfile`, `.gitattributes`, `data_docs/`, `evals/` and `docs/EVALS.md` did not change.** In `config.py`, only the validator, its constant, its import and the comment above the prefix fields changed.
