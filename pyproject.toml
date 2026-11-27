@@ -144,6 +144,11 @@ forbidden_modules = [
     "autoprice_copilot.wiring",
     "autoprice_copilot.providers.nvidia_nim",
     "autoprice_copilot.providers.gemini",
+    "autoprice_copilot.providers.openai",
+    "autoprice_copilot.providers.anthropic",
+    "autoprice_copilot.providers.bedrock",
+    "autoprice_copilot.providers.vertex",
+    "autoprice_copilot.providers.azure_foundry",
 ]
 allow_indirect_imports = true
 
@@ -215,12 +220,18 @@ source_modules = [
     "autoprice_copilot.providers.factory",
     "autoprice_copilot.providers.errors",
     "autoprice_copilot.providers.gemini",
+    "autoprice_copilot.providers.openai",
+    "autoprice_copilot.providers.anthropic",
+    "autoprice_copilot.providers.bedrock",
+    "autoprice_copilot.providers.vertex",
+    "autoprice_copilot.providers.azure_foundry",
 ]
 forbidden_modules = ["langchain_nvidia_ai_endpoints"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
-name = "langchain_google_genai is imported directly only by the Gemini adapter"
+# Vertex AI uses the same SDK on its Vertex backend (docs/flujo/fase-6/03-decision.md, answer 1).
+name = "langchain_google_genai is imported directly only by the Gemini and Vertex AI adapters"
 type = "forbidden"
 source_modules = [
     "autoprice_copilot.schema",
@@ -236,8 +247,116 @@ source_modules = [
     "autoprice_copilot.providers.factory",
     "autoprice_copilot.providers.errors",
     "autoprice_copilot.providers.nvidia_nim",
+    "autoprice_copilot.providers.openai",
+    "autoprice_copilot.providers.anthropic",
+    "autoprice_copilot.providers.bedrock",
+    "autoprice_copilot.providers.azure_foundry",
 ]
 forbidden_modules = ["langchain_google_genai"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "langchain_openai and openai are imported directly only by the OpenAI adapter"
+type = "forbidden"
+source_modules = [
+    "autoprice_copilot.schema",
+    "autoprice_copilot.config",
+    "autoprice_copilot.data",
+    "autoprice_copilot.pricing",
+    "autoprice_copilot.rag",
+    "autoprice_copilot.tools",
+    "autoprice_copilot.agent",
+    "autoprice_copilot.wiring",
+    "autoprice_copilot.mcp_server",
+    "autoprice_copilot.evals",
+    "autoprice_copilot.providers.factory",
+    "autoprice_copilot.providers.errors",
+    "autoprice_copilot.providers.nvidia_nim",
+    "autoprice_copilot.providers.gemini",
+    "autoprice_copilot.providers.anthropic",
+    "autoprice_copilot.providers.bedrock",
+    "autoprice_copilot.providers.vertex",
+    "autoprice_copilot.providers.azure_foundry",
+]
+forbidden_modules = ["langchain_openai", "openai"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "langchain_anthropic and anthropic are imported directly only by the Anthropic adapter"
+type = "forbidden"
+source_modules = [
+    "autoprice_copilot.schema",
+    "autoprice_copilot.config",
+    "autoprice_copilot.data",
+    "autoprice_copilot.pricing",
+    "autoprice_copilot.rag",
+    "autoprice_copilot.tools",
+    "autoprice_copilot.agent",
+    "autoprice_copilot.wiring",
+    "autoprice_copilot.mcp_server",
+    "autoprice_copilot.evals",
+    "autoprice_copilot.providers.factory",
+    "autoprice_copilot.providers.errors",
+    "autoprice_copilot.providers.nvidia_nim",
+    "autoprice_copilot.providers.gemini",
+    "autoprice_copilot.providers.openai",
+    "autoprice_copilot.providers.bedrock",
+    "autoprice_copilot.providers.vertex",
+    "autoprice_copilot.providers.azure_foundry",
+]
+forbidden_modules = ["langchain_anthropic", "anthropic"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "langchain_aws, boto3 and botocore are imported directly only by the Bedrock adapter"
+type = "forbidden"
+source_modules = [
+    "autoprice_copilot.schema",
+    "autoprice_copilot.config",
+    "autoprice_copilot.data",
+    "autoprice_copilot.pricing",
+    "autoprice_copilot.rag",
+    "autoprice_copilot.tools",
+    "autoprice_copilot.agent",
+    "autoprice_copilot.wiring",
+    "autoprice_copilot.mcp_server",
+    "autoprice_copilot.evals",
+    "autoprice_copilot.providers.factory",
+    "autoprice_copilot.providers.errors",
+    "autoprice_copilot.providers.nvidia_nim",
+    "autoprice_copilot.providers.gemini",
+    "autoprice_copilot.providers.openai",
+    "autoprice_copilot.providers.anthropic",
+    "autoprice_copilot.providers.vertex",
+    "autoprice_copilot.providers.azure_foundry",
+]
+forbidden_modules = ["langchain_aws", "boto3", "botocore"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "langchain_azure_ai and azure are imported directly only by the Azure AI Foundry adapter"
+type = "forbidden"
+source_modules = [
+    "autoprice_copilot.schema",
+    "autoprice_copilot.config",
+    "autoprice_copilot.data",
+    "autoprice_copilot.pricing",
+    "autoprice_copilot.rag",
+    "autoprice_copilot.tools",
+    "autoprice_copilot.agent",
+    "autoprice_copilot.wiring",
+    "autoprice_copilot.mcp_server",
+    "autoprice_copilot.evals",
+    "autoprice_copilot.providers.factory",
+    "autoprice_copilot.providers.errors",
+    "autoprice_copilot.providers.nvidia_nim",
+    "autoprice_copilot.providers.gemini",
+    "autoprice_copilot.providers.openai",
+    "autoprice_copilot.providers.anthropic",
+    "autoprice_copilot.providers.bedrock",
+    "autoprice_copilot.providers.vertex",
+]
+forbidden_modules = ["langchain_azure_ai", "azure"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
