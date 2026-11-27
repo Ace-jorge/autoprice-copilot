@@ -117,7 +117,8 @@ class Settings(BaseSettings):
     @field_validator("embedding_query_prefix", "embedding_document_prefix")
     @classmethod
     def _prefix_is_not_quoted(cls, value: str, info: ValidationInfo) -> str:
-        # Fail at startup: a quoted prefix would only lower the retrieval scores, silently.
+        # Fail at startup: a quoted prefix silently shifts the scores (covered ones down,
+        # uncovered ones up), which breaks "I don't know" without any error.
         if value.startswith(QUOTE_CHARACTERS):
             name = (info.field_name or "").upper()
             raise ValueError(

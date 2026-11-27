@@ -84,7 +84,8 @@ embedding_document_prefix: str = "passage: "
 @field_validator("embedding_query_prefix", "embedding_document_prefix")
 @classmethod
 def _prefix_is_not_quoted(cls, value: str, info: ValidationInfo) -> str:
-    # Fail at startup: a quoted prefix would only lower the retrieval scores, silently.
+    # Fail at startup: a quoted prefix silently shifts the scores (covered ones down,
+    # uncovered ones up), which breaks "I don't know" without any error.
     if value.startswith(QUOTE_CHARACTERS):
         name = (info.field_name or "").upper()
         raise ValueError(
@@ -107,7 +108,10 @@ def test_env_example_values_read_the_same_with_uv_and_docker() -> None:
         elif _reads_differently_with_uv_and_docker(assignment["value"]):
             problems.append(assignment["name"])
 
-    assert problems == [], f"Write these .env.example values without quotes: {problems}"
+    assert problems == [], (
+        "These .env.example entries would read differently in uv and Docker (use plain "
+        f"NAME=value: no quotes, no surrounding spaces, no ' #' comment): {problems}"
+    )
 ```
 
 La escribí **antes** de arreglar `.env.example` y comprobé que fallaba nombrando las dos variables. Así sé que de verdad prueba algo.

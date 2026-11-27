@@ -263,11 +263,11 @@ The code is in `src/autoprice_copilot/pricing/baseline.py`.
 
 **How to compare two environments.** Compare retrieval with **fixed queries**, never through the agent. The LLM rewrites the question into the `search_docs` query, and that rewrite varies between runs (a separate effect, tracked in issue #16). So two agent answers can cite different fragments even with identical indexes. `scripts/check_retrieval.py` prints the environment (platform, Python, packages, the embedding model with both prefixes, `top_k`) and the full top-k of 20 fixed questions, one line per question. There are two modes:
 
-| Mode | Question it answers | Container command |
-|---|---|---|
-| **Index** | Are the two indexes equivalent? | `docker run --rm <image> python scripts/check_retrieval.py > image.txt` |
-| **Deployment** | Does the running configuration retrieve the same as the host? (This is the mode that would have caught #13.) | `docker run --rm --env-file .env <image> python scripts/check_retrieval.py > image.txt` |
+| Mode | Question it answers | Host command | Container command |
+|---|---|---|---|
+| **Index** | Are the two indexes equivalent? (Code defaults on both sides.) | `uv run python scripts/check_retrieval.py > host.txt` | `docker run --rm <image> python scripts/check_retrieval.py > image.txt` |
+| **Deployment** | Does the running configuration retrieve the same as the host? (The same `.env` on both sides. This is the mode that would have caught #13.) | `uv run --env-file .env python scripts/check_retrieval.py > host.txt` | `docker run --rm --env-file .env <image> python scripts/check_retrieval.py > image.txt` |
 
-On the host, from Git Bash or PowerShell 7: `uv run --env-file .env python scripts/check_retrieval.py > host.txt`. Then `diff --strip-trailing-cr host.txt image.txt`, or `git diff --no-index --ignore-cr-at-eol host.txt image.txt`. In Windows PowerShell 5, `>` writes UTF-16: use `| Out-File -Encoding utf8 host.txt` instead.
+Run the commands from Git Bash or PowerShell 7. Then `diff --strip-trailing-cr host.txt image.txt`, or `git diff --no-index --ignore-cr-at-eol host.txt image.txt`. In Windows PowerShell 5, `>` writes UTF-16: use `| Out-File -Encoding utf8 host.txt` instead.
 
 Expected differences: the `Platform` and `Python` lines. Look at the ids and their order first. The last decimal of a score can differ between machines without any change in the ranking.

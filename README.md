@@ -127,7 +127,7 @@ uv run python scripts/build_index.py
 uv run python scripts/check_retrieval.py   # optional: calibrate RAG_MIN_SCORE and compare two indexes (docs/DATOS.md)
 ```
 
-Settings are read only from environment variables (see `.env.example`). To use a local `.env` file: `uv run --env-file .env <command>`. If your `.env` was copied before phase 4, it may still say `DEFAULT_PROVIDER=nvidia_nim`: your `.env` wins over the code defaults. If it was copied before phase 8, delete its `EMBEDDING_QUERY_PREFIX` and `EMBEDDING_DOCUMENT_PREFIX` lines: the code defaults are correct, and the quoted values break retrieval in Docker (#13), so the app now refuses to start with them.
+Settings are read only from environment variables (see `.env.example`). To use a local `.env` file: `uv run --env-file .env <command>`. If your `.env` was copied before phase 4, it may still say `DEFAULT_PROVIDER=nvidia_nim`: your `.env` wins over the code defaults. If it was copied before phase 8, delete its `EMBEDDING_QUERY_PREFIX` and `EMBEDDING_DOCUMENT_PREFIX` lines: the code defaults are correct, and the quoted values break retrieval in Docker (#13), so the app now refuses to start with them inside Docker.
 
 ## Ask the agent
 

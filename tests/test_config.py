@@ -342,4 +342,7 @@ def test_env_example_values_read_the_same_with_uv_and_docker() -> None:
         elif _reads_differently_with_uv_and_docker(assignment["value"]):
             problems.append(assignment["name"])
 
-    assert problems == [], f"Write these .env.example values without quotes: {problems}"
+    assert problems == [], (
+        "These .env.example entries would read differently in uv and Docker (use plain "
+        f"NAME=value: no quotes, no surrounding spaces, no ' #' comment): {problems}"
+    )

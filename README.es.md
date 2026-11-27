@@ -127,7 +127,7 @@ uv run python scripts/build_index.py
 uv run python scripts/check_retrieval.py   # opcional: calibrar RAG_MIN_SCORE y comparar dos índices (docs/DATOS.md)
 ```
 
-La configuración se lee solo de variables de entorno (ver `.env.example`). Para usar un archivo `.env` local: `uv run --env-file .env <comando>`. Si copiaste tu `.env` antes de la fase 4, puede que todavía diga `DEFAULT_PROVIDER=nvidia_nim`: tu `.env` manda sobre los valores por defecto del código. Si lo copiaste antes de la fase 8, borra sus líneas `EMBEDDING_QUERY_PREFIX` y `EMBEDDING_DOCUMENT_PREFIX`: los valores por defecto del código son los correctos, y los valores con comillas rompen la búsqueda en Docker (#13), así que ahora la app no arranca con ellos.
+La configuración se lee solo de variables de entorno (ver `.env.example`). Para usar un archivo `.env` local: `uv run --env-file .env <comando>`. Si copiaste tu `.env` antes de la fase 4, puede que todavía diga `DEFAULT_PROVIDER=nvidia_nim`: tu `.env` manda sobre los valores por defecto del código. Si lo copiaste antes de la fase 8, borra sus líneas `EMBEDDING_QUERY_PREFIX` y `EMBEDDING_DOCUMENT_PREFIX`: los valores por defecto del código son los correctos, y los valores con comillas rompen la búsqueda en Docker (#13), así que ahora la app no arranca con ellos dentro de Docker.
 
 ## Preguntarle al agente
 

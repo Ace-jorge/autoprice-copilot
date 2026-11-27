@@ -555,11 +555,14 @@ uv run lint-imports
 
 # Compare host and image (index mode, then deployment mode)
 docker build -t autoprice-copilot .
-uv run --env-file .env python scripts/check_retrieval.py | Out-File -Encoding utf8 host.txt
+# Index mode: code defaults on both sides (no --env-file)
+uv run python scripts/check_retrieval.py | Out-File -Encoding utf8 host-index.txt
 docker run --rm autoprice-copilot python scripts/check_retrieval.py | Out-File -Encoding utf8 image-index.txt
+git diff --no-index --ignore-cr-at-eol host-index.txt image-index.txt     # only Platform / Python differ
+# Deployment mode: the same .env on both sides
+uv run --env-file .env python scripts/check_retrieval.py | Out-File -Encoding utf8 host-deploy.txt
 docker run --rm --env-file .env autoprice-copilot python scripts/check_retrieval.py | Out-File -Encoding utf8 image-deploy.txt
-git diff --no-index --ignore-cr-at-eol host.txt image-index.txt     # only Platform / Python differ
-git diff --no-index --ignore-cr-at-eol host.txt image-deploy.txt    # only Platform / Python differ
+git diff --no-index --ignore-cr-at-eol host-deploy.txt image-deploy.txt   # only Platform / Python differ
 
 # The fail-fast guard
 docker run --rm -e 'EMBEDDING_QUERY_PREFIX="query: "' autoprice-copilot python scripts/check_retrieval.py   # fails, names --env-file
@@ -597,3 +600,27 @@ No existing test was modified; `tests/test_config.py` only gained the four tests
 ```
 
 Every file is in the A5 list. `git diff --name-only main -- src/autoprice_copilot/rag src/autoprice_copilot/wiring.py src/autoprice_copilot/tools src/autoprice_copilot/agent Dockerfile .gitattributes data_docs evals docs/EVALS.md` prints nothing: **`rag/`, `wiring.py`, `tools/`, `agent/`, the `Dockerfile`, `.gitattributes`, `data_docs/`, `evals/` and `docs/EVALS.md` did not change.** In `config.py`, only the validator, its constant, its import and the comment above the prefix fields changed.
+
+---
+
+# Round 1 corrections
+
+> Applies `06-veredicto.md` round 1 (APPROVED WITH CHANGES), instructions 1–5. Wording only: no behavior changes.
+
+| # | Instruction | File(s) | Change |
+|---|---|---|---|
+| 1 | O3: the validator comment | `src/autoprice_copilot/config.py`, `docs/explicaciones/fase-8.md` (section 4, "A") | `# Fail at startup: a quoted prefix silently shifts the scores (covered ones down, uncovered ones up), which breaks "I don't know" without any error.` replaces "would only lower the retrieval scores" |
+| 2 | O1: the `.env.example` test's failure message | `tests/test_config.py`, `docs/explicaciones/fase-8.md` (section 4, "C") | The message now covers the four rules: `These .env.example entries would read differently in uv and Docker (use plain NAME=value: no quotes, no surrounding spaces, no ' #' comment): {problems}` |
+| 3 | O2: host command per comparison mode | `docs/DATOS.md` ("How to compare two environments"), this report §9.6 | The modes table gains a "Host command" column. Index mode runs `uv run python scripts/check_retrieval.py` (code defaults on both sides); deployment mode runs `uv run --env-file .env ...` (the same `.env` on both sides). §9.6 now builds `host-index.txt` and `host-deploy.txt` and pairs each with its image output |
+| 4 | Own finding: README upgrade note | `README.md`, `README.es.md` | "…refuses to start with them **inside Docker**" / "…no arranca con ellos **dentro de Docker**": with `uv run --env-file` the quotes are removed before `Settings` sees them, so the host starts normally |
+
+The verification in §9.4(c) is unaffected by instruction 3. The `.env` used there sets no RAG value that differs from the defaults: the `Embedding model` line, with both prefixes and `top_k: 4`, and the calibration table were identical in the host output and in both image outputs.
+
+Checks after the corrections:
+
+```text
+uv run pytest                 → 508 passed in 36.40s
+uv run ruff check .           → All checks passed!
+uv run ruff format --check .  → 97 files already formatted
+uv run lint-imports           → Contracts: 34 kept, 0 broken.
+```
