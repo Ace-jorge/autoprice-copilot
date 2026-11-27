@@ -257,22 +257,22 @@ Same 20 cases, same prompt, temperature set to 0 and 3 repetitions per provider,
 
 | Metric | Gemini `gemini-3.5-flash-lite` | NVIDIA NIM Nemotron |
 |---|---|---|
-| Right tool | 98 % | 83 % |
-| Valid tool arguments | 100 % | 93 % |
+| Right tool | 98 % | 85 % |
+| Valid tool arguments | 100 % | 95 % |
 | Cited when required | 100 % | 80 % |
 | Right "I don't know" (after manual review) | 97 % | 95 % |
-| Consistency over 3 repetitions | 90 % | 90 % |
-| Latency p50 / p95 | 5.9 s / 10.3 s | 3.6 s / 10.1 s |
+| Consistency over 3 repetitions | 95 % | 90 % |
+| Latency p50 / p95 | 1.5 s / 2.3 s | 3.3 s / 8.7 s |
 | Rate-limit errors | 0 | 0 |
 
-**Decision:** Gemini is the default and NVIDIA NIM the fallback: Gemini wins on quality by more than 5 points (97.5 % vs 89.2 %). What the numbers hide: in one case Nemotron invented a year and a mileage, in all 3 repetitions ("the newest one" → 2024, 10 km), and it declined some car questions as "off topic". Gemini 3.5 Flash-Lite ignores the temperature, so its consistency was not measured under the same conditions. The first run found two code bugs (tools whose name came with a leading space, sent by Gemini, were not run; accented names like "Huracán" found no listings). Both were fixed and the evaluation was repeated; run 1 is archived in `evals/results/run-1/`.
+**Decision:** Gemini is the default and NVIDIA NIM the fallback: Gemini wins on quality by more than 5 points (97.5 % vs 90.0 %). What the numbers hide: in one case Nemotron invented a year and a mileage, in all 3 repetitions ("the newest one" → 2024, 10 km), and it declined some car questions as "off topic". Gemini 3.5 Flash-Lite ignores the temperature, so its consistency was not measured under the same conditions. The first run found two code bugs (tools whose name came with a leading space, sent by Gemini, were not run; accented names like "Huracán" found no listings). Both were fixed and the evaluation was repeated; run 1 is archived in `evals/results/run-1/`. The table is run 3 (phase 9, 2026-11-27), repeated under the same conditions after the fix of #6 ("CX-5" matched "CX-30 2.5" listings): none of its 24 `search_similar_listings` calls changes with the fix, the decision is the same, and run 2 is archived in `evals/results/run-2/`.
 
 ### Tested live vs. with mocks
 
 | Component | How it was tested |
 |---|---|
-| NVIDIA NIM, `nvidia/nemotron-3.5-lightning-30b-a3b` | **Live**: 11 fixed questions, a 3-turn chat and two evaluation runs (60 scored turns each), 2026-11-25/26 |
-| Google Gemini, `gemini-3.5-flash-lite` | **Live**: 11 fixed questions, a 3-turn chat and two evaluation runs (60 scored turns each), 2026-11-25/26 |
+| NVIDIA NIM, `nvidia/nemotron-3.5-lightning-30b-a3b` | **Live**: 11 fixed questions, a 3-turn chat and three evaluation runs (60 scored turns each), 2026-11-25/26/27 |
+| Google Gemini, `gemini-3.5-flash-lite` | **Live**: 11 fixed questions, a 3-turn chat and three evaluation runs (60 scored turns each), 2026-11-25/26/27 |
 | Automatic fallback between providers | **Live** in one forced test: an NVIDIA model ID that does not exist gave a 404 and Gemini answered. Every retry and fallback path is also tested with mocks |
 | Embeddings `intfloat/multilingual-e5-small` + ChromaDB | **Live** (local): index of the real documents and threshold calibration with 20 questions; the same top-k checked on the host and inside the Docker image |
 | Tools, citations, LangGraph agent, memory, retries and fallback, provider factory, evaluation metrics | Automated tests with fake chat models (that can also fail on purpose), a fake `sleep` and fake SDK classes (no network, no keys) |
@@ -290,10 +290,10 @@ Same 20 cases, same prompt, temperature set to 0 and 3 repetitions per provider,
 
 ## Known issues and limitations
 
-- **#6:** `search_similar_listings` matches models by whole words, so "CX-5" also finds "CX-30 2.5 ..." listings (the "5" comes from "2.5"), and those listings enter the median price. The matching comes from phase 2 and is pending a fix; fixing it means re-running the evaluation.
 - **#7:** the MCP server takes 22 to 58 s to start, close to Claude Code's default 30 s connection limit. The workaround is above (`MCP_TIMEOUT`); the real fix (announcing the tools first and loading the heavy parts later) was deferred because it changes the "fail at startup if something is missing" rule.
 - **#16:** the LLM rewrites the question into the `search_docs` query, and that rewrite varies between runs even at temperature 0, so the cited fragments of the same question can vary (13 of 17 question groups in the evaluation). The cited fragments were relevant; the effect is on reproducibility.
-- **#15:** 167 tracked files are stored with CRLF line endings in git. Nothing breaks (Python reads both the same), but diffs can be noisy.
+- **#20:** `search_similar_listings` does not recognize spelling variants of a model: "CX5" (no hyphen) does not find "CX-5" listings, and "Mazda 3" does not find the dataset's "Mazda3". The user gets "no listings found" for a car that is in the data.
+- **#21:** in the kagglex dataset, two-word makes are split between make and model ("Land" + "Rover Range Rover ...", "Alfa" + "Romeo Stelvio ..."), and some rows carry a model of another make ("Mazda" + "Santa Fe SE"). Asking for listings of a "Land Rover" gives 0 matches.
 - **Memory lives in the process.** The API and the Streamlit demo keep each session's memory in memory: it is lost on restart and is not shared between processes, so the API runs with a single uvicorn worker. Two requests of the **same** session at the same time could interleave; the demo is meant for one user.
 - **The baseline returns a price even for a make or model it never saw** (it treats them as missing), so `estimate_price` cannot tell the LLM that a car is unknown. `search_similar_listings` does say so (`total_matches = 0`).
 - **RAG:** when the agent searched the documents and found nothing, the code answers "I don't know" itself. But the code cannot force the LLM to search: in the evaluation Nemotron declined two car questions as "off topic" without searching (see `docs/EVALS.md`).
