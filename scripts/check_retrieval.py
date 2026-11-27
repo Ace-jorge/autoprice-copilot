@@ -4,7 +4,7 @@ Usage: uv run python scripts/check_retrieval.py   (after scripts/build_index.py)
 No LLM is involved. It prints:
 
 1. The environment (platform, Python, the packages that affect the vectors, the embedding
-   model and top_k), one kind of field per line.
+   model with its query and document prefixes, and top_k), one kind of field per line.
 2. For each fixed question, the best fragment and its score, whether it passes the current
    RAG_MIN_SCORE, and the threshold that separates the two groups best. On a tie it picks
    the higher threshold: "I don't know" beats a wrong source.
@@ -92,8 +92,11 @@ def _print_environment(settings: Settings) -> None:
     print(f"Platform: {platform.platform()}")
     print(f"Python: {platform.python_version()}")
     print(f"Packages: {versions}")
+    # repr shows the prefixes' trailing space, and any stray quote (issue #13).
     print(
         f"Embedding model: {settings.embedding_model_id}@{settings.embedding_model_revision}"
+        f" | query prefix: {settings.embedding_query_prefix!r}"
+        f" | document prefix: {settings.embedding_document_prefix!r}"
         f" | top_k: {settings.rag_top_k}\n"
     )
 
