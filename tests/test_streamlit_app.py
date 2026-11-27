@@ -1,0 +1,192 @@
+"""Tests for the Streamlit demo with ``AppTest`` (no browser, no server, no real agent)."""
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+import streamlit as st
+from fakes import (
+    SETTINGS_ENV_VARS,
+    FakePriceModel,
+    FakeRetriever,
+    FakeToolCallingModel,
+    build_test_agent,
+    tool_call_message,
+)
+from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.tools import BaseTool
+from streamlit.testing.v1 import AppTest
+
+from autoprice_copilot import wiring
+from autoprice_copilot.agent.copilot import CopilotAgent
+from autoprice_copilot.agent.prompts import PROVIDERS_FAILED_ANSWER
+from autoprice_copilot.config import Settings
+from autoprice_copilot.schema import CarListing
+from autoprice_copilot.tools.langchain_tools import build_langchain_tools
+from autoprice_copilot.tools.models import ESTIMATE_PRICE_TOOL_NAME as ESTIMATE
+from autoprice_copilot.tools.toolbox import Toolbox
+
+APP_PATH = Path(__file__).resolve().parents[1] / "app" / "streamlit_app.py"
+# The first script run imports Streamlit, pandas and altair: slow on a cold CI runner.
+TIMEOUT_SECONDS = 120
+CAMRY: dict[str, Any] = {
+    "make": "Toyota",
+    "model": "Camry",
+    "year": 2018,
+    "mileage_km": 80_000,
+    "transmission": "automatic",
+}
+
+
+@pytest.fixture
+def tools(sample_listings: list[CarListing]) -> list[BaseTool]:
+    return build_langchain_tools(
+        Toolbox(
+            price_model=FakePriceModel(),
+            listings=sample_listings,
+            similar_listings_limit=3,
+            similar_listings_year_window=2,
+            retriever=FakeRetriever([]),
+            docs_min_score=0.8,
+        )
+    )
+
+
+@pytest.fixture(autouse=True)
+def isolated_app(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The shell cannot change ``Settings()``, and no agent survives from another test."""
+    for name in SETTINGS_ENV_VARS:
+        monkeypatch.delenv(name, raising=False)
+    st.cache_resource.clear()
+
+
+def serve(monkeypatch: pytest.MonkeyPatch, agent: CopilotAgent) -> list[Settings]:
+    """Make the app's ``wiring.build_agent`` return ``agent``; returns the settings it got."""
+    received: list[Settings] = []
+
+    def fake_build_agent(settings: Settings) -> CopilotAgent:
+        received.append(settings)
+        return agent
+
+    monkeypatch.setattr(wiring, "build_agent", fake_build_agent)
+    return received
+
+
+def start_app() -> AppTest:
+    app = AppTest.from_file(str(APP_PATH), default_timeout=TIMEOUT_SECONDS)
+    app.run()
+    assert not app.exception, app.exception
+    return app
+
+
+def ask(app: AppTest, question: str) -> AppTest:
+    app.chat_input[0].set_value(question).run()
+    assert not app.exception, app.exception
+    return app
+
+
+def chat_texts(app: AppTest) -> list[str]:
+    return [message.markdown[0].value for message in app.chat_message]
+
+
+def test_question_shows_the_answer_and_its_details(
+    monkeypatch: pytest.MonkeyPatch, tools: list[BaseTool]
+) -> None:
+    model = FakeToolCallingModel(
+        responses=[tool_call_message((ESTIMATE, CAMRY)), AIMessage("Vale unos $20,000 USD.")]
+    )
+    received = serve(monkeypatch, build_test_agent(tools, ("gemini", model)))
+
+    app = ask(start_app(), "¿Cuánto vale un Camry 2018?")
+
+    assert len(received) == 1
+    assert chat_texts(app) == ["¿Cuánto vale un Camry 2018?", r"Vale unos \$20,000 USD."]
+    [details] = app.expander
+    assert details.label == "Detalles"
+    shown = " ".join(item.value for item in details.markdown)
+    assert "gemini" in shown and "answered" in shown and ESTIMATE in shown
+    assert [item.value for item in details.json] == [json.dumps(CAMRY)]
+
+
+def test_follow_up_question_uses_the_same_session(
+    monkeypatch: pytest.MonkeyPatch, tools: list[BaseTool]
+) -> None:
+    model = FakeToolCallingModel(responses=[AIMessage("Hola."), AIMessage("Sigo aquí.")])
+    serve(monkeypatch, build_test_agent(tools, ("gemini", model)))
+    app = start_app()
+
+    ask(ask(app, "Hola"), "¿Sigues ahí?")
+
+    humans = [m.text for m in model.calls[1] if isinstance(m, HumanMessage)]
+    assert humans == ["Hola", "¿Sigues ahí?"]
+    assert chat_texts(app) == ["Hola", "Hola.", "¿Sigues ahí?", "Sigo aquí."]
+
+
+def test_new_conversation_button_starts_a_new_session(
+    monkeypatch: pytest.MonkeyPatch, tools: list[BaseTool]
+) -> None:
+    model = FakeToolCallingModel(responses=[AIMessage("Hola."), AIMessage("Hola de nuevo.")])
+    serve(monkeypatch, build_test_agent(tools, ("gemini", model)))
+    app = ask(start_app(), "Hola")
+    first_session = app.session_state.session_id
+
+    app.sidebar.button[0].click().run()
+    ask(app, "Otra vez")
+
+    assert app.session_state.session_id != first_session
+    humans = [m.text for m in model.calls[1] if isinstance(m, HumanMessage)]
+    assert humans == ["Otra vez"]
+    assert chat_texts(app) == ["Otra vez", "Hola de nuevo."]
+
+
+def test_failed_providers_turn_renders_without_a_provider(
+    monkeypatch: pytest.MonkeyPatch, tools: list[BaseTool]
+) -> None:
+    model = FakeToolCallingModel(responses=[TypeError("secret internal detail")])
+    serve(monkeypatch, build_test_agent(tools, ("gemini", model)))
+
+    app = ask(start_app(), "Hola")
+
+    assert chat_texts(app)[-1] == PROVIDERS_FAILED_ANSWER
+    shown = " ".join(item.value for item in app.expander[0].markdown)
+    assert "ninguno" in shown and "providers_failed" in shown
+    assert "secret internal detail" not in shown
+
+
+def test_invalid_tool_call_renders_without_name_or_arguments(
+    monkeypatch: pytest.MonkeyPatch, tools: list[BaseTool]
+) -> None:
+    broken = AIMessage(
+        content="",
+        invalid_tool_calls=[
+            {
+                "type": "invalid_tool_call",
+                "name": None,
+                "args": "{",
+                "id": "bad-1",
+                "error": "Malformed JSON",
+            }
+        ],
+    )
+    model = FakeToolCallingModel(responses=[broken, AIMessage("Dime el año del auto.")])
+    serve(monkeypatch, build_test_agent(tools, ("gemini", model)))
+
+    app = ask(start_app(), "¿Cuánto vale mi auto?")
+
+    shown = " ".join(item.value for item in app.expander[0].markdown)
+    assert "sin nombre" in shown and "Argumentos no válidos" in shown
+    assert "Malformed JSON" not in shown
+
+
+def test_startup_error_is_shown_with_its_message(monkeypatch: pytest.MonkeyPatch) -> None:
+    def failing_build_agent(settings: Settings) -> CopilotAgent:
+        raise RuntimeError("There is no document index. Run scripts/build_index.py.")
+
+    monkeypatch.setattr(wiring, "build_agent", failing_build_agent)
+
+    app = AppTest.from_file(str(APP_PATH), default_timeout=TIMEOUT_SECONDS)
+    app.run()
+
+    [error] = app.exception
+    assert "scripts/build_index.py" in error.message
