@@ -1,0 +1,8 @@
+# Read by `streamlit run` from the repository root (and from /app in the Docker image).
+[browser]
+# The demo sends no usage statistics to Streamlit.
+gatherUsageStats = false
+
+[server]
+# No "open a browser" step and no first-run email prompt (also needed inside Docker).
+headless = true

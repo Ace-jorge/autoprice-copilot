@@ -1,0 +1,16 @@
+# Secrets never enter the build context, so no image can contain a key.
+.env
+.env.*
+# Downloaded and built inside the image (Dockerfile), never copied from the host.
+data/
+.venv/
+.git/
+# Caches and local tooling
+**/__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.import_linter_cache/
+.claude/
+.agents/
+evals/results/
