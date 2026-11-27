@@ -1,5 +1,6 @@
 """Tests for settings loaded from the environment."""
 
+import re
 from pathlib import Path
 from typing import get_args
 
@@ -25,6 +26,11 @@ NEW_PROVIDER_FIELDS = {
     "azure_foundry_model_id": "fake-deployment",
 }
 SECRET_FIELDS = {"openai_api_key", "anthropic_api_key", "azure_foundry_api_key"}
+ENV_EXAMPLE = Path(__file__).resolve().parents[1] / ".env.example"
+ENV_ASSIGNMENT = re.compile(r"(?P<name>[A-Z][A-Z0-9_]*)=(?P<value>.*)")
+ENV_COMMENT_PREFIX = "#"
+INLINE_COMMENT = " #"
+ENV_QUOTES = ('"', "'")
 
 
 @pytest.fixture
@@ -283,3 +289,28 @@ def test_every_provider_name_has_a_model_id_setting(clean_env: pytest.MonkeyPatc
 def test_model_id_of_an_unknown_provider_is_rejected(clean_env: pytest.MonkeyPatch) -> None:
     with pytest.raises(ValueError, match="Unsupported provider: 'mistral'"):
         Settings().model_id("mistral")
+
+
+def _env_example_assignments() -> list[str]:
+    lines = ENV_EXAMPLE.read_text(encoding="utf-8").splitlines()
+    return [line for line in lines if line.strip() and not line.startswith(ENV_COMMENT_PREFIX)]
+
+
+def _reads_differently_with_uv_and_docker(value: str) -> bool:
+    """`uv run --env-file` removes quotes, trims spaces and drops ` #` comments;
+    `docker run --env-file` keeps the value literally. Only plain values agree."""
+    has_quotes = any(quote in value for quote in ENV_QUOTES)
+    return has_quotes or value != value.strip() or INLINE_COMMENT in value
+
+
+def test_env_example_values_read_the_same_with_uv_and_docker() -> None:
+    problems = []
+
+    for line in _env_example_assignments():
+        assignment = ENV_ASSIGNMENT.fullmatch(line)
+        if assignment is None:
+            problems.append(f"not NAME=value: {line!r}")
+        elif _reads_differently_with_uv_and_docker(assignment["value"]):
+            problems.append(assignment["name"])
+
+    assert problems == [], f"Write these .env.example values without quotes: {problems}"
