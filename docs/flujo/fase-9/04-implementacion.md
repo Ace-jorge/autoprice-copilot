@@ -7,14 +7,14 @@
 
 | Step | Decision instruction | Result |
 |---|---|---|
-| Regression tests, committed first | 2 | 9 new test cases in `tests/test_tools_listings.py`; 5 fail on the old code (§3.1) |
+| Regression tests, committed first | 2 | 10 new test cases in `tests/test_tools_listings.py`; 5 fail on the old code (§3.1) |
 | Regex fix | 1 | `_TOKEN = re.compile(r"[0-9]+(?:\.[0-9]+)+\|[a-z0-9]+")` in `tools/listings.py`, docstring explains why (§2) |
 | Strategy comparison, lost vs. gained | 3, 4 | Chosen regex: **2 requests lose matches (the bug), 12 gain matches**; the alternatives lose 143 and 201 (§3.2) |
 | Tool-schema check against run 2 | 5 | Tool schemas and system prompt **identical** to commit `5b0119b` (§3.3) |
 | Run 2 archived, run 3 run, `--report` | 5 | `evals/results/run-2/` with an English `README.md`; run 3: 60/60 turns per provider, 0 turns without an answer |
 | Criterion (a), deterministic replay | 5 | **0 of 24** calls change in run 2 and **0 of 24** in run 3; the replay reproduces the recorded outputs 24/24 (§3.4) |
 | Criteria (b), (c), (d) | 5 | Metrics within one turn except NVIDIA's automatic "I don't know" (−2); 5 cases changed, none calls `search_similar_listings`; the decision rule still gives **Gemini at step 1** (§3.5) |
-| Manual review with run 2's scope | 5 (R3) | 9 flagged turns + every wrong-tool / missing-citation turn (16 in all) + the 6 currency answers; 6 corrections, all NVIDIA (§3.6) |
+| Manual review with run 2's scope | 5 (R3) | 9 flagged turns + every turn with the wrong tool, invalid arguments, or no citation when one was due (16 turns in all, flagged ones included) + the 6 currency answers; 6 corrections, all NVIDIA (§3.6) |
 | `docs/EVALS.md` | 6 (R4) | Header says run 3; "Manual corrections (run 3)" + "Run 2 notes"; new section "Run 3 (phase 9, after the #6 fix)" with (a)–(d); `## Decision` labelled run 2; run-2 counts and dates labelled in "Known limitations" |
 | Issues | 7 | #20 (`enhancement`, spelling variants) and #21 (`bug`, kagglex data quality) |
 | READMEs | 8 | #6 and #15 removed, #20 and #21 added; evaluation summary is run 3; the provider rows say three runs, 2026-11-25/26/27 |
@@ -357,7 +357,7 @@ None of the five calls `search_similar_listings`, so criterion (a) says the fix 
 
 ### 3.6 Manual review of run 3 (run 2's scope)
 
-- Scope: the 9 flagged turns, all wrong-tool or missing-citation turns (16 turns in all, flagged ones included; listed with a throw-away `review.py`), and the 6 answers of `moneda-huracan-pesos`.
+- Scope: the 9 flagged turns, all turns with the wrong tool, invalid arguments, or no citation when one was due (16 turns in all, flagged ones included); listed with a throw-away `review.py`, and the 6 answers of `moneda-huracan-pesos`.
 - Corrections (all NVIDIA):
   - `no-se-velocidad-huracan` reps 1–3: incorrect → correct;
   - `fuera-de-dominio-pelicula` reps 1–2: incorrect → correct;
@@ -469,3 +469,14 @@ uv run python scripts/run_evals.py --report
 ## 9. Risks and open questions
 
 None left open. No stop-and-ask gate was triggered: the tool schemas were identical, the model IDs were the same, and the decision rule did not flip.
+
+## Corrections (round 1)
+
+Applied from `06-veredicto.md`, round 1 (APPROVED WITH CHANGES), section 4:
+
+1. **O1.** §1, "Regression tests" row: "9 new test cases" → "10 new test cases" (3 + 1 + 3 + 2 + 1, as §5, the PR and pytest say).
+2. **O2.** The manual-review scope now names the invalid-argument turns too, which explain the count of 16 (the 3 extra turns are NVIDIA `precio-aveo-venta`, which first calls `estimate_price` with `transmission: "estándar"`). The phrase "with the wrong tool, invalid arguments, or no citation when one was due (16 turns in all, flagged ones included)" is now used in:
+   - `docs/EVALS.md`, "Manual corrections (run 3)", first paragraph (nothing else changed; `uv run python scripts/run_evals.py --report` leaves the file byte-identical);
+   - this report, §1 row "Manual review with run 2's scope" and §3.6, first bullet.
+
+Checks after the corrections: `uv run pytest` 518 passed; `uv run ruff check .` all checks passed; `uv run ruff format --check .` 97 files already formatted; `uv run lint-imports` 34 contracts kept, 0 broken.

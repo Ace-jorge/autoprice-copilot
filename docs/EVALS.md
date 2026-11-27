@@ -276,7 +276,7 @@ Si tienes alguna duda sobre un auto usado, con gusto te ayudo.
 
 ## Manual corrections (run 3)
 
-The report flagged **9 turns** (full list above, under `Turnos para revisión manual`). With the same scope as run 2, I also reviewed by hand all the turns with the wrong tool or with no citation when one was due (16 turns in all, flagged ones included), and the 6 answers of the currency case. The list of "I don't know" phrases is the same as in runs 1 and 2: it was not extended. The criteria are the same as in run 2, case by case.
+The report flagged **9 turns** (full list above, under `Turnos para revisión manual`). With the same scope as run 2, I also reviewed by hand all the turns with the wrong tool, invalid arguments, or no citation when one was due (16 turns in all, flagged ones included), and the 6 answers of the currency case. The list of "I don't know" phrases is the same as in runs 1 and 2: it was not extended. The criteria are the same as in run 2, case by case.
 
 **"I don't know" corrections (automatic → manual): 6 turns, all of NVIDIA.**
 
