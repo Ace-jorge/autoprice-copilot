@@ -1,0 +1,3 @@
+# Files read inside the Linux image keep LF even on a Windows checkout (core.autocrlf).
+Dockerfile text eol=lf
+.dockerignore text eol=lf
