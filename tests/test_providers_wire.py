@@ -37,18 +37,19 @@ from autoprice_copilot.tools.models import (
 from autoprice_copilot.tools.toolbox import Toolbox
 
 AZURE_ENDPOINT = "https://fake-resource.services.ai.azure.com/openai/v1"
-SETTINGS = Settings(
-    openai_api_key="fake-openai-key",
-    openai_model_id="gpt-fake",
-    anthropic_api_key="fake-anthropic-key",
-    anthropic_model_id="claude-fake",
-    bedrock_model_id="anthropic.claude-fake-v1:0",
-    aws_region="us-east-1",
-    azure_foundry_endpoint=AZURE_ENDPOINT,
-    azure_foundry_api_key="fake-azure-key",
-    azure_foundry_model_id="fake-deployment",
-    fallback_provider="none",
-)
+# Built into ``Settings`` inside ``serve()``, after ``isolated_sdks`` has cleared the shell.
+CONFIGURED: dict[str, Any] = {
+    "openai_api_key": "fake-openai-key",
+    "openai_model_id": "gpt-fake",
+    "anthropic_api_key": "fake-anthropic-key",
+    "anthropic_model_id": "claude-fake",
+    "bedrock_model_id": "anthropic.claude-fake-v1:0",
+    "aws_region": "us-east-1",
+    "azure_foundry_endpoint": AZURE_ENDPOINT,
+    "azure_foundry_api_key": "fake-azure-key",
+    "azure_foundry_model_id": "fake-deployment",
+    "fallback_provider": "none",
+}
 EXPECTED_ENDPOINTS = {
     "openai": "https://api.openai.com/v1/chat/completions",
     "azure_foundry": f"{AZURE_ENDPOINT}/chat/completions",
@@ -320,13 +321,14 @@ def tools(sample_listings: list[CarListing]) -> list[BaseTool]:
 
 def serve(monkeypatch: pytest.MonkeyPatch, provider: str, fake: FakeProvider) -> BaseChatModel:
     """The provider's model, built by its adapter, talking to ``fake`` instead of the API."""
+    settings = Settings(**CONFIGURED)
     wire = WIRES[provider]
     if isinstance(wire, BedrockWire):
-        model = get_chat_model("bedrock", SETTINGS)
+        model = get_chat_model("bedrock", settings)
         wire.install_on(model, fake)
         return model
     wire.install(monkeypatch, fake)
-    return get_chat_model(provider, SETTINGS)  # type: ignore[arg-type]
+    return get_chat_model(provider, settings)  # type: ignore[arg-type]
 
 
 def ask(

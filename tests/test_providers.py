@@ -5,6 +5,7 @@ each adapter passes), and the real SDK class built with fake values and the netw
 blocked (what those arguments become inside the SDK).
 """
 
+import os
 import socket
 import subprocess
 import sys
@@ -12,6 +13,7 @@ from typing import Any, get_args
 
 import pytest
 from fakes import (
+    SDK_ENV_VARS,
     SETTINGS_ENV_VARS,
     FakeToolCallingModel,
     NetworkBlockedError,
@@ -224,6 +226,7 @@ def test_gemini_timeout_comes_from_settings() -> None:
     assert model.kwargs["timeout"] == 15.0
 
 
+@pytest.mark.usefixtures("isolated_sdks")
 def test_gemini_sdk_makes_a_single_attempt_so_the_agent_counts_every_retry() -> None:
     model = get_chat_model("gemini", Settings(**CONFIGURED))
 
@@ -384,8 +387,11 @@ def test_requesting_gemini_loads_no_other_provider_sdk() -> None:
         f"print(sorted(m for m in {NEW_SDK_MODULES!r} if m in sys.modules))\n"
     )
 
+    cleared = {*SETTINGS_ENV_VARS, *SDK_ENV_VARS}
+    env = {name: value for name, value in os.environ.items() if name not in cleared}
+
     output = subprocess.run(
-        [sys.executable, "-c", script], capture_output=True, text=True, check=True
+        [sys.executable, "-c", script], capture_output=True, text=True, check=True, env=env
     ).stdout
 
     assert output.strip() == "[]"
