@@ -8,10 +8,13 @@ process environment. To use a local ``.env`` file, run commands with
 from pathlib import Path
 from typing import Literal, Self
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, ValidationInfo, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PriceModelName = Literal["baseline", "radar"]
+# No embedding prefix starts with a quote; a value that does came from an env file whose
+# quotes were kept (see the embedding prefix fields).
+QUOTE_CHARACTERS = ('"', "'")
 # The single list of LLM providers. It lives here because config cannot import providers/.
 ProviderName = Literal[
     "nvidia_nim", "gemini", "openai", "anthropic", "bedrock", "vertex", "azure_foundry"
@@ -88,8 +91,11 @@ class Settings(BaseSettings):
     embedding_model_revision: str = Field(
         default="614241f622f53c4eeff9890bdc4f31cfecc418b3", min_length=1
     )
-    # e5 models expect these prefixes, trailing space included. Known limitation: with
-    # env_ignore_empty, an empty variable means "use the default", so a model without
+    # e5 models expect these prefixes, trailing space included. Leave them unset in .env:
+    # a value ending in a space cannot be written so that `uv run --env-file` (which strips
+    # quotes) and `docker run --env-file` (which keeps them) read it the same, and a wrong
+    # prefix does not fail, it silently degrades retrieval (issue #13). Known limitation:
+    # with env_ignore_empty, an empty variable means "use the default", so a model without
     # prefixes cannot be configured from the environment alone.
     embedding_query_prefix: str = "query: "
     embedding_document_prefix: str = "passage: "
@@ -107,6 +113,19 @@ class Settings(BaseSettings):
         if field is None:
             raise ValueError(f"Unsupported provider: {provider!r}")
         return getattr(self, field)
+
+    @field_validator("embedding_query_prefix", "embedding_document_prefix")
+    @classmethod
+    def _prefix_is_not_quoted(cls, value: str, info: ValidationInfo) -> str:
+        # Fail at startup: a quoted prefix would only lower the retrieval scores, silently.
+        if value.startswith(QUOTE_CHARACTERS):
+            name = (info.field_name or "").upper()
+            raise ValueError(
+                f"{name} starts with a quote: {value!r}. `docker run --env-file` passes "
+                f"quotes literally. Remove the quotes or delete the {name} line from .env "
+                f"(the default already includes the trailing space the model needs)."
+            )
+        return value
 
     @model_validator(mode="after")
     def _fallback_differs_from_default(self) -> Self:
