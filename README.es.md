@@ -104,7 +104,7 @@ docker run --rm -p 8501:8501 --env-file .env --no-healthcheck autoprice-copilot 
   streamlit run app/streamlit_app.py --server.address 0.0.0.0
 ```
 
-Las llaves entran al contenedor solo al correrlo (`--env-file`); `.dockerignore` deja `.env` fuera de la imagen. El contenedor corre con un usuario sin privilegios de root y no vuelve a conectarse a Hugging Face después del build (`HF_HUB_OFFLINE=1`). La API tarda alrededor de un minuto en arrancar (carga PyTorch, el modelo de embeddings, los anuncios y el índice); `docker ps` la muestra `healthy` cuando `/health` responde. El contenedor de Streamlit se corre con `--no-healthcheck` porque el chequeo de salud de la imagen llama al puerto de la API.
+Las llaves entran al contenedor solo al correrlo (`--env-file`); `.dockerignore` deja `.env` fuera de la imagen. El contenedor corre con un usuario sin privilegios de root y no vuelve a conectarse a Hugging Face después del build (`HF_HUB_OFFLINE=1`). La API tarda alrededor de un minuto en arrancar (carga PyTorch, el modelo de embeddings, los anuncios y el índice); `docker ps` la muestra `healthy` cuando `/health` responde. El contenedor de Streamlit se corre con `--no-healthcheck` porque el chequeo de salud de la imagen llama al puerto de la API. `docker run --env-file` pasa los valores tal cual, con comillas incluidas, así que los valores de `.env` no deben ir entre comillas, y los prefijos de e5 (`EMBEDDING_QUERY_PREFIX`, `EMBEDDING_DOCUMENT_PREFIX`) no deben definirse.
 
 ## Instalación sin Docker
 
@@ -124,10 +124,10 @@ Para correr las pruebas no se necesita ninguna llave. Después descarga los dato
 uv run python scripts/download_data.py
 uv run python scripts/train_price_model.py
 uv run python scripts/build_index.py
-uv run python scripts/check_retrieval.py   # opcional: puntuaciones para calibrar RAG_MIN_SCORE
+uv run python scripts/check_retrieval.py   # opcional: calibrar RAG_MIN_SCORE y comparar dos índices (docs/DATOS.md)
 ```
 
-La configuración se lee solo de variables de entorno (ver `.env.example`). Para usar un archivo `.env` local: `uv run --env-file .env <comando>`. Si copiaste tu `.env` antes de la fase 4, puede que todavía diga `DEFAULT_PROVIDER=nvidia_nim`: tu `.env` manda sobre los valores por defecto del código.
+La configuración se lee solo de variables de entorno (ver `.env.example`). Para usar un archivo `.env` local: `uv run --env-file .env <comando>`. Si copiaste tu `.env` antes de la fase 4, puede que todavía diga `DEFAULT_PROVIDER=nvidia_nim`: tu `.env` manda sobre los valores por defecto del código. Si lo copiaste antes de la fase 8, borra sus líneas `EMBEDDING_QUERY_PREFIX` y `EMBEDDING_DOCUMENT_PREFIX`: los valores por defecto del código son los correctos, y los valores con comillas rompen la búsqueda en Docker (#13), así que ahora la app no arranca con ellos.
 
 ## Preguntarle al agente
 
@@ -274,7 +274,7 @@ Los mismos 20 casos, el mismo prompt, temperatura configurada en 0 y 3 repeticio
 | NVIDIA NIM, `nvidia/nemotron-3.5-lightning-30b-a3b` | **En vivo**: 11 preguntas fijas, una conversación de 3 turnos y dos corridas de la evaluación (60 turnos calificados cada una), 2026-11-25/26 |
 | Google Gemini, `gemini-3.5-flash-lite` | **En vivo**: 11 preguntas fijas, una conversación de 3 turnos y dos corridas de la evaluación (60 turnos calificados cada una), 2026-11-25/26 |
 | Respaldo automático entre proveedores | **En vivo** en una prueba forzada: un ID de modelo de NVIDIA que no existe dio 404 y respondió Gemini. Todos los caminos de reintento y respaldo también se prueban con mocks |
-| Embeddings `intfloat/multilingual-e5-small` + ChromaDB | **En vivo** (local): índice de los documentos reales y calibración del umbral con 20 preguntas |
+| Embeddings `intfloat/multilingual-e5-small` + ChromaDB | **En vivo** (local): índice de los documentos reales y calibración del umbral con 20 preguntas; el mismo top-k comprobado en el host y dentro de la imagen de Docker |
 | Herramientas, citas, agente LangGraph, memoria, reintentos y respaldo, factory de proveedores, métricas de la evaluación | Pruebas automáticas con modelos de chat falsos (que también pueden fallar a propósito), un `sleep` falso y clases de SDK falsas (sin red ni llaves) |
 | Adaptador de Chroma en las pruebas | ChromaDB real en una carpeta temporal con embeddings falsos (sin descargar el modelo) |
 | Servidor MCP | **En vivo con Claude Code como cliente** (5 preguntas, 2026-11-26; la solución con `MCP_TIMEOUT` en 7 corridas más, 2026-11-27) y con `scripts/check_mcp_server.py` por stdio sobre los datos reales. Las pruebas automáticas usan el cliente MCP real, en memoria y por un subproceso stdio, con dobles de prueba detrás de las herramientas. Las métricas de la evaluación de arriba son del agente, no de MCP |
@@ -292,7 +292,8 @@ Los mismos 20 casos, el mismo prompt, temperatura configurada en 0 y 3 repeticio
 
 - **#6:** `search_similar_listings` empareja los modelos por palabras completas, así que "CX-5" también encuentra anuncios "CX-30 2.5 ..." (el "5" sale de "2.5"), y esos anuncios entran en la mediana de precio. Esa búsqueda viene de la fase 2 y está pendiente de corregir; corregirla implica repetir la evaluación.
 - **#7:** el servidor MCP tarda de 22 a 58 s en arrancar, cerca del límite de conexión de 30 s que Claude Code usa por defecto. La solución temporal está arriba (`MCP_TIMEOUT`); la solución de fondo (anunciar las herramientas primero y cargar lo pesado después) se pospuso porque cambia la regla de "fallar al arrancar si falta algo".
-- **#13:** el índice de documentos construido dentro de la imagen de Docker devolvió fragmentos distintos a los del índice local para la misma pregunta (los dos citaron primero el documento correcto); la causa aún no se investiga.
+- **#16:** el LLM reescribe la pregunta como la consulta de `search_docs`, y esa reescritura cambia entre corridas aun con temperatura 0, así que los fragmentos citados para la misma pregunta pueden variar (13 de 17 grupos de preguntas en la evaluación). Los fragmentos citados fueron pertinentes; el efecto es sobre la reproducibilidad.
+- **#15:** 167 archivos del repositorio están guardados en git con finales de línea CRLF. Nada se rompe (Python los lee igual), pero los diffs pueden salir ruidosos.
 - **La memoria vive en el proceso.** La API y la demo de Streamlit guardan la memoria de cada sesión en memoria: se pierde al reiniciar y no se comparte entre procesos, por eso la API corre con un solo worker de uvicorn. Dos peticiones de la **misma** sesión al mismo tiempo podrían mezclarse; la demo es para un usuario.
 - **El baseline devuelve un precio aunque la marca o el modelo no existan en los datos** (los trata como faltantes), así que `estimate_price` no puede avisarle al LLM que el auto es desconocido. `search_similar_listings` sí lo dice (`total_matches = 0`).
 - **RAG:** cuando el agente buscó en los documentos y no encontró nada, el propio código responde "no sé". Pero el código no puede obligar al LLM a buscar: en la evaluación, Nemotron rechazó dos preguntas de autos como "fuera de tema" sin buscar (ver `docs/EVALS.md`).
