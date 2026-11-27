@@ -114,7 +114,8 @@ El `Dockerfile` hace todo en el build:
 
 ```dockerfile
 COPY pyproject.toml uv.lock ./
-RUN --mount=type=cache,target=/root/.cache/uv \n    uv sync --locked --no-dev --no-install-project   # dependencias (capa pesada, se reutiliza)
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --locked --no-dev --no-install-project   # dependencias (capa pesada, se reutiliza)
 ...
 RUN useradd --create-home --shell /usr/sbin/nologin appuser \
     && mkdir -p /app/data /app/.cache \

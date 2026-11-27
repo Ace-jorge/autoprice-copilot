@@ -359,3 +359,34 @@ The agent graph is the `draw_mermaid()` output without its YAML frontmatter, `cl
 - **Image size 4.15 GB and ~20 min first build** on this machine. Reported for the record; optional SDK extras stay out of scope (instruction 9).
 - **The `Dockerfile` is not built in CI** (decision 5): a later change to the scripts or dependencies could break it without notice.
 - **Memory:** the 6.6 GB first image and Docker Desktop's VM left the machine short of memory once. The final image is smaller, but building it still needs several GB of free RAM.
+
+## Round 1 corrections
+
+Applies `06-veredicto.md` (round 1, APPROVED WITH CHANGES), instructions 1–7.
+
+| # | Item | What changed | Evidence |
+|---|---|---|---|
+| 1 | R1, literal `\n` | `docs/explicaciones/fase-7.md`: the Dockerfile snippet now breaks the line after the `\` continuation, as lines 26–27 of the real `Dockerfile` | `RUN --mount=type=cache,target=/root/.cache/uv \` / `    uv sync --locked --no-dev --no-install-project` |
+| 2 | R2, wording and dates | `README.es.md`: "unos un minuto" → "alrededor de un minuto". Both READMEs: the "Tested live" table now says the 7 `MCP_TIMEOUT` runs were on **2026-11-27**, the same date as the MCP section | Date source: the names and `timestamp` fields of Claude Code's `mcp-logs-autoprice` files for those runs, `2026-11-27T06-04-55-693Z.jsonl` to `2026-11-27T06-11-24-620Z.jsonl` (06:04–06:11 UTC, 00:04–00:11 local time, UTC−6). Section 6.5 had no date; it is this one. |
+| 3 | Issue for the index divergence | Created **#13** (`bug`): "Chroma index built in the Docker image returns different fragments than the local index", with both source lists, the note that both cited `repuve-consulta` first, and the causes to check (stale local index, CPU numeric differences near 0.85, compare scores with `scripts/check_retrieval.py`). Linked in the PR description under "Known issues" (no `Fixes`) and added in one line to the known issues of both READMEs | https://github.com/Ace-jorge/autoprice-copilot/issues/13 |
+| 4 | O2, Mermaid on GitHub | Asked the user to open PR #12 → "Files changed" → `README.md` and `README.es.md` → rich diff, in light and dark themes | See "Mermaid check (user)" below |
+| 5 | O1, unknown fields | `tests/test_api.py::test_chat_rejects_unknown_fields`: `{"question": "Hola", "sesion_id": "chat-1"}` → 422 and `model.calls == []` | The test passes; with `extra="forbid"` removed from `ChatRequest` it fails (checked once, file restored) |
+
+`src/` did not change in this round.
+
+### Checks
+
+```text
+> uv run ruff check .
+All checks passed!
+> uv run ruff format --check .
+97 files already formatted
+> uv run lint-imports
+Contracts: 34 kept, 0 broken.
+> HF_HUB_OFFLINE=1 uv run pytest
+504 passed in 46.16s
+```
+
+### Mermaid check (user)
+
+Pending: the user's confirmation is recorded here before the merge.
