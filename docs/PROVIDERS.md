@@ -119,6 +119,7 @@ GOOGLE_CLOUD_LOCATION=
 
 - Account: a Google Cloud project with billing and the Vertex AI API enabled. Paid.
 - **Credentials are not in these settings.** They come from Application Default Credentials: `gcloud auth application-default login` on your machine, or `GOOGLE_APPLICATION_CREDENTIALS` pointing to a service-account file outside the repo. Missing credentials are detected on the **first call** (`DefaultCredentialsError`) and the agent answers with the fallback.
+- **Do not export `GOOGLE_GENAI_USE_VERTEXAI`, even if Google's documentation suggests it.** The app picks Vertex with `DEFAULT_PROVIDER` / `--provider vertex`, and that variable would also send `gemini` calls to the billed Vertex endpoint.
 - **The Gemini key is never sent to Vertex.** The adapter passes `google_api_key=None` explicitly, because the SDK would otherwise take `GOOGLE_API_KEY` from the environment.
 - Location: `global` works for almost all Gemini models on Vertex AI and reduces 429 errors; a regional location (for example `us-central1`) is needed only for data residency. A model that is not available in the location gives a 404. See [model endpoint locations](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/learn/locations).
 - Model: a Gemini model from that locations page. No example ID is given: the documentation snapshots available on 2026-11-26 disagreed on the current list.
