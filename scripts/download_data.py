@@ -15,7 +15,7 @@ logger = logging.getLogger("download_data")
 
 
 def main() -> None:
-    """Download, map and save every split, logging what was kept and skipped."""
+    """Download, map and save every split, logging what was kept, skipped and discarded."""
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     settings = Settings()
     logger.info("Downloading %s at revision %s", SOURCE_ID, REVISION)
@@ -23,11 +23,12 @@ def main() -> None:
         path = split_path(settings.listings_dir, split)
         save_listings(result.listings, path)
         logger.info(
-            "%s: read=%d mapped=%d skipped=%d -> %s",
+            "%s: read=%d mapped=%d skipped=%d discarded=%d -> %s",
             split,
             result.rows_read,
             len(result.listings),
             result.rows_skipped,
+            result.rows_discarded,
             path,
         )
         transmissions = Counter(listing.transmission for listing in result.listings)
