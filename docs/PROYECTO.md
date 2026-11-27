@@ -217,3 +217,8 @@ These rules are **verified automatically** with `import-linter` (contracts in `p
 | 5 | MCP server with the tools, tested from Claude Desktop or Claude Code as a client | MCP |
 | 6 | OpenAI, Anthropic, Bedrock, Vertex AI and Azure AI Foundry adapters + tests with mocks + a per-provider configuration guide | Multi-provider |
 | 7 | FastAPI + Streamlit + Docker + final README with a diagram (Mermaid), a "tested live / with mock" table, eval results and a demo GIF | Delivery |
+| 8 | Fix issue #13: the RAG index built inside the Docker image returns different chunks than the local index for the same question. Investigate the cause first (embedding model revision, library versions, document order, chunking) and document it; then make both indexes reproducible, or document why they differ. Add a test or check that would catch it again. The PR uses `Fixes #13` | Maintenance, RAG, Docker |
+| 9 | Fix issue #6: `search_similar_listings` matches "CX-30 2.5" listings when searching for "CX-5", and they enter the price median. Add a regression test, fix the matching without breaking the accent fix from phase 4, and re-run the evals to confirm nothing else changed. The PR uses `Fixes #6` | Maintenance, tools |
+| 10 | Fix issue #7: the MCP server takes 24–27 s to connect, close to Claude Code's 30 s limit. Measure where the time goes (imports, model loading, index loading) and reduce it if a simple change is enough; otherwise keep the documented `MCP_TIMEOUT` workaround and close the issue with the measurement. The PR uses `Fixes #7` | Maintenance, MCP |
+
+Phases 8 to 10 are maintenance: they fix open issues in the order the user chose (#13, #6, #7). They add no new features and follow the same flow as the other phases, with one PR per phase.
