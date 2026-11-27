@@ -389,4 +389,4 @@ Contracts: 34 kept, 0 broken.
 
 ### Mermaid check (user)
 
-Pending: the user's confirmation is recorded here before the merge.
+**Confirmed by the user (2026-11-27):** on PR #12 → "Files changed" → rich diff, the four diagrams (architecture and agent graph, in `README.md` and `README.es.md`) render correctly in GitHub's light and dark themes.
