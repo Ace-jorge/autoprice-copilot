@@ -18,6 +18,11 @@ T = TypeVar("T")
 _ADAPTER_MODULES: dict[str, str] = {
     "nvidia_nim": "autoprice_copilot.providers.nvidia_nim",
     "gemini": "autoprice_copilot.providers.gemini",
+    "openai": "autoprice_copilot.providers.openai",
+    "anthropic": "autoprice_copilot.providers.anthropic",
+    "bedrock": "autoprice_copilot.providers.bedrock",
+    "vertex": "autoprice_copilot.providers.vertex",
+    "azure_foundry": "autoprice_copilot.providers.azure_foundry",
 }
 
 

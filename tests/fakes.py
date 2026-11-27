@@ -8,11 +8,13 @@ import hashlib
 import itertools
 import math
 import re
+import socket
 from collections import Counter
 from collections.abc import Sequence
 from typing import Any
 
 import numpy as np
+import pytest
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
@@ -142,7 +144,87 @@ SETTINGS_ENV_VARS = (
     "RAG_TOP_K",
     "RAG_MIN_SCORE",
     "RAG_CHUNK_MAX_CHARS",
+    "OPENAI_API_KEY",
+    "OPENAI_MODEL_ID",
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_MODEL_ID",
+    "BEDROCK_MODEL_ID",
+    "AWS_REGION",
+    "VERTEX_MODEL_ID",
+    "GOOGLE_CLOUD_PROJECT",
+    "GOOGLE_CLOUD_LOCATION",
+    "AZURE_FOUNDRY_ENDPOINT",
+    "AZURE_FOUNDRY_API_KEY",
+    "AZURE_FOUNDRY_MODEL_ID",
 )
+
+# Variables the provider SDKs read on their own, beyond Settings. Tests that build a real
+# SDK class clear them, so the shell can never change a result or reach a real account.
+SDK_ENV_VARS = (
+    "OPENAI_BASE_URL",
+    "OPENAI_ORG_ID",
+    "OPENAI_PROJECT_ID",
+    "ANTHROPIC_BASE_URL",
+    "ANTHROPIC_AUTH_TOKEN",
+    "AWS_PROFILE",
+    "AWS_DEFAULT_REGION",
+    "AWS_ACCESS_KEY_ID",
+    "AWS_SECRET_ACCESS_KEY",
+    "AWS_SESSION_TOKEN",
+    "AWS_BEARER_TOKEN_BEDROCK",
+    "AWS_CONFIG_FILE",
+    "AWS_SHARED_CREDENTIALS_FILE",
+    "GOOGLE_GENAI_USE_VERTEXAI",
+    "GEMINI_API_KEY",
+    "GOOGLE_APPLICATION_CREDENTIALS",
+    "AZURE_AI_PROJECT_ENDPOINT",
+    "AZURE_AI_OPENAI_ENDPOINT",
+    "AZURE_OPENAI_ENDPOINT",
+    "AZURE_OPENAI_API_VERSION",
+    "AZURE_OPENAI_DEPLOYMENT_NAME",
+)
+
+
+MISSING_FILE = "this-file-does-not-exist.ini"
+
+
+class NetworkBlockedError(AssertionError):
+    """A test tried to open a network connection or resolve a host name."""
+
+
+def block_network(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make every connection and DNS lookup fail, to prove a test never leaves the machine.
+
+    The provider SDKs can look for credentials on the network when they find none locally
+    (the EC2 and GCE metadata services), so tests that build them use this as a guard.
+    """
+
+    def refuse(*args: Any, **kwargs: Any) -> None:
+        raise NetworkBlockedError(f"network access attempted: {args!r}")
+
+    monkeypatch.setattr(socket.socket, "connect", refuse)
+    monkeypatch.setattr(socket.socket, "connect_ex", refuse)
+    monkeypatch.setattr(socket, "getaddrinfo", refuse)
+
+
+def isolate_provider_sdks(monkeypatch: pytest.MonkeyPatch, *, aws_credentials: bool = True) -> None:
+    """Clear the settings and SDK variables, turn off cloud metadata lookups, block the network.
+
+    With ``aws_credentials``, boto3 gets dummy static keys, so it never walks the rest of its
+    credential chain. Google's ADC skips the GCE metadata server with ``NO_GCE_CHECK``.
+    """
+    for name in (*SETTINGS_ENV_VARS, *SDK_ENV_VARS):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("AWS_EC2_METADATA_DISABLED", "true")
+    # The developer's own ~/.aws profiles must not be read either.
+    monkeypatch.setenv("AWS_CONFIG_FILE", MISSING_FILE)
+    monkeypatch.setenv("AWS_SHARED_CREDENTIALS_FILE", MISSING_FILE)
+    monkeypatch.setenv("NO_GCE_CHECK", "True")
+    if aws_credentials:
+        monkeypatch.setenv("AWS_ACCESS_KEY_ID", "fake-access-key-id")
+        monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "fake-secret-access-key")
+    block_network(monkeypatch)
+
 
 FAKE_EMBEDDING_DIMENSIONS = 64
 _WORD = re.compile(r"\w+")

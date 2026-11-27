@@ -1,6 +1,6 @@
 """Google Gemini adapter (Gemini Developer API, free tier).
 
-The only module that imports ``langchain_google_genai``.
+Shares ``langchain_google_genai`` with ``vertex.py`` (the Vertex AI backend of the same SDK).
 """
 
 from langchain_google_genai import ChatGoogleGenerativeAI

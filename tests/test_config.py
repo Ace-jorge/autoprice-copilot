@@ -1,12 +1,30 @@
 """Tests for settings loaded from the environment."""
 
 from pathlib import Path
+from typing import get_args
 
 import pytest
 from fakes import SETTINGS_ENV_VARS
 from pydantic import ValidationError
 
-from autoprice_copilot.config import Settings
+from autoprice_copilot.config import ProviderName, Settings
+
+# The settings of the mock-only providers (phase 6), with an example value for each.
+NEW_PROVIDER_FIELDS = {
+    "openai_api_key": "fake-openai-key",
+    "openai_model_id": "gpt-fake",
+    "anthropic_api_key": "fake-anthropic-key",
+    "anthropic_model_id": "claude-fake",
+    "bedrock_model_id": "anthropic.claude-fake-v1:0",
+    "aws_region": "us-east-1",
+    "vertex_model_id": "gemini-fake",
+    "google_cloud_project": "fake-project",
+    "google_cloud_location": "us-central1",
+    "azure_foundry_endpoint": "https://fake.services.ai.azure.com/openai/v1",
+    "azure_foundry_api_key": "fake-azure-key",
+    "azure_foundry_model_id": "fake-deployment",
+}
+SECRET_FIELDS = {"openai_api_key", "anthropic_api_key", "azure_foundry_api_key"}
 
 
 @pytest.fixture
@@ -47,6 +65,8 @@ def test_settings_have_defaults_when_environment_is_empty(clean_env: pytest.Monk
     assert settings.rag_top_k == 4
     assert settings.rag_min_score == 0.85
     assert settings.rag_chunk_max_chars == 1000
+    for name in NEW_PROVIDER_FIELDS:
+        assert getattr(settings, name) is None, name
 
 
 def test_default_e5_prefixes_keep_their_trailing_space(clean_env: pytest.MonkeyPatch) -> None:
@@ -111,7 +131,7 @@ def test_provider_settings_are_read_from_environment(clean_env: pytest.MonkeyPat
 
 
 def test_unknown_provider_is_rejected(clean_env: pytest.MonkeyPatch) -> None:
-    clean_env.setenv("DEFAULT_PROVIDER", "openai")
+    clean_env.setenv("DEFAULT_PROVIDER", "mistral")
 
     with pytest.raises(ValidationError):
         Settings()
@@ -196,7 +216,70 @@ def test_fallback_none_turns_the_fallback_off(clean_env: pytest.MonkeyPatch) -> 
 
 
 def test_unknown_fallback_provider_is_rejected(clean_env: pytest.MonkeyPatch) -> None:
-    clean_env.setenv("FALLBACK_PROVIDER", "openai")
+    clean_env.setenv("FALLBACK_PROVIDER", "mistral")
 
     with pytest.raises(ValidationError):
         Settings()
+
+
+@pytest.mark.parametrize(("field", "value"), NEW_PROVIDER_FIELDS.items())
+def test_new_provider_settings_are_read_from_environment(
+    clean_env: pytest.MonkeyPatch, field: str, value: str
+) -> None:
+    clean_env.setenv(field.upper(), value)
+
+    setting = getattr(Settings(), field)
+
+    plain = setting.get_secret_value() if field in SECRET_FIELDS else setting
+    assert plain == value
+
+
+def test_new_provider_keys_never_appear_in_repr(clean_env: pytest.MonkeyPatch) -> None:
+    for field in SECRET_FIELDS:
+        clean_env.setenv(field.upper(), NEW_PROVIDER_FIELDS[field])
+
+    text = repr(Settings())
+
+    for field in SECRET_FIELDS:
+        assert NEW_PROVIDER_FIELDS[field] not in text
+
+
+@pytest.mark.parametrize("provider", get_args(ProviderName))
+def test_default_provider_accepts_every_provider_name(
+    clean_env: pytest.MonkeyPatch, provider: str
+) -> None:
+    clean_env.setenv("DEFAULT_PROVIDER", provider)
+    clean_env.setenv("FALLBACK_PROVIDER", "none")
+
+    assert Settings().default_provider == provider
+
+
+@pytest.mark.parametrize(
+    ("provider", "field"),
+    [
+        ("nvidia_nim", "nvidia_model_id"),
+        ("gemini", "gemini_model_id"),
+        ("openai", "openai_model_id"),
+        ("anthropic", "anthropic_model_id"),
+        ("bedrock", "bedrock_model_id"),
+        ("vertex", "vertex_model_id"),
+        ("azure_foundry", "azure_foundry_model_id"),
+    ],
+)
+def test_model_id_returns_the_model_of_each_provider(
+    clean_env: pytest.MonkeyPatch, provider: str, field: str
+) -> None:
+    settings = Settings(**{field: f"model-of-{provider}"})
+
+    assert settings.model_id(provider) == f"model-of-{provider}"
+
+
+def test_every_provider_name_has_a_model_id_setting(clean_env: pytest.MonkeyPatch) -> None:
+    settings = Settings()
+
+    assert all(settings.model_id(provider) is None for provider in get_args(ProviderName))
+
+
+def test_model_id_of_an_unknown_provider_is_rejected(clean_env: pytest.MonkeyPatch) -> None:
+    with pytest.raises(ValueError, match="Unsupported provider: 'mistral'"):
+        Settings().model_id("mistral")

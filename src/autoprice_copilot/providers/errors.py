@@ -1,10 +1,15 @@
 """What kind of failure a provider call had: worth retrying, or time to use the fallback.
 
 The knowledge of how each SDK reports errors stays in ``providers/``, but this module
-imports no SDK: Gemini raises the typed errors of ``langchain_core.exceptions``, and
-``ChatNVIDIA`` raises a bare ``Exception`` whose message starts with ``"[<status>] "``
-(see ``_common.py`` in ``langchain-nvidia-ai-endpoints``), or a ``requests`` error (an
-``OSError``) when the connection drops.
+imports no SDK, because the agent imports it and must not load SDKs it does not use:
+
+- Gemini, Vertex AI, OpenAI, Anthropic and Azure AI Foundry raise the typed errors of
+  ``langchain_core.exceptions`` (``ModelRateLimitError`` for a 429, ``ModelAPIError`` for a 5xx).
+- ``ChatNVIDIA`` raises a bare ``Exception`` whose message starts with ``"[<status>] "``
+  (see ``_common.py`` in ``langchain-nvidia-ai-endpoints``), or a ``requests`` error (an
+  ``OSError``) when the connection drops.
+- Bedrock raises botocore's ``ClientError``, whose ``response`` dict holds the HTTP status
+  in ``["ResponseMetadata"]["HTTPStatusCode"]`` (429 for ``ThrottlingException``).
 """
 
 import re
@@ -38,13 +43,34 @@ def classify_provider_error(error: BaseException) -> ProviderErrorKind:
         return "rate_limit"
     if status in SERVER_ERROR_STATUSES:
         return "transient"
-    # ModelAPIError covers Gemini's 5xx (GoogleAPIError); TimeoutError is an OSError.
+    # ModelAPIError covers the typed 5xx (Gemini, OpenAI, Anthropic); TimeoutError is an OSError.
     if isinstance(error, _TRANSIENT_ERROR_TYPES):
         return "transient"
     return "fatal"
 
 
 def _http_status(error: BaseException) -> int | None:
+    """The HTTP status of a ``botocore`` or ``ChatNVIDIA`` error, if it has one.
+
+    Never raises: it runs inside the agent's error handling, so an unexpected shape must
+    fall through to the other rules instead of breaking the fallback.
+    """
+    return _botocore_status(error) or _nvidia_status(error)
+
+
+def _botocore_status(error: BaseException) -> int | None:
+    """``error.response["ResponseMetadata"]["HTTPStatusCode"]``, checked step by step."""
+    response = getattr(error, "response", None)
+    if not isinstance(response, dict):
+        return None
+    metadata = response.get("ResponseMetadata")
+    if not isinstance(metadata, dict):
+        return None
+    status = metadata.get("HTTPStatusCode")
+    return status if isinstance(status, int) else None
+
+
+def _nvidia_status(error: BaseException) -> int | None:
     """The status ``ChatNVIDIA`` puts at the start of its error messages, if any."""
     match = _STATUS_PREFIX.match(str(error))
     return int(match.group(1)) if match else None
