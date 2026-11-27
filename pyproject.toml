@@ -76,7 +76,8 @@ dev = [
 # import-linter has no "only X may import Y" contract, so confining a library means
 # listing every other module as a source.
 [tool.importlinter]
-root_package = "autoprice_copilot"
+# app/ (the Streamlit demo) lives outside src/, so it is a second root package.
+root_packages = ["autoprice_copilot", "app"]
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
@@ -184,6 +185,8 @@ source_modules = [
     "autoprice_copilot.evals",
     "autoprice_copilot.pricing.base",
     "autoprice_copilot.pricing.radar",
+    "autoprice_copilot.api",
+    "app",
 ]
 forbidden_modules = ["sklearn", "joblib"]
 allow_indirect_imports = true
@@ -203,6 +206,8 @@ source_modules = [
     "autoprice_copilot.wiring",
     "autoprice_copilot.mcp_server",
     "autoprice_copilot.evals",
+    "autoprice_copilot.api",
+    "app",
 ]
 forbidden_modules = ["datasets"]
 allow_indirect_imports = true
@@ -229,6 +234,8 @@ source_modules = [
     "autoprice_copilot.providers.bedrock",
     "autoprice_copilot.providers.vertex",
     "autoprice_copilot.providers.azure_foundry",
+    "autoprice_copilot.api",
+    "app",
 ]
 forbidden_modules = ["langchain_nvidia_ai_endpoints"]
 allow_indirect_imports = true
@@ -255,6 +262,8 @@ source_modules = [
     "autoprice_copilot.providers.anthropic",
     "autoprice_copilot.providers.bedrock",
     "autoprice_copilot.providers.azure_foundry",
+    "autoprice_copilot.api",
+    "app",
 ]
 forbidden_modules = ["langchain_google_genai"]
 allow_indirect_imports = true
@@ -281,6 +290,8 @@ source_modules = [
     "autoprice_copilot.providers.bedrock",
     "autoprice_copilot.providers.vertex",
     "autoprice_copilot.providers.azure_foundry",
+    "autoprice_copilot.api",
+    "app",
 ]
 forbidden_modules = ["langchain_openai", "openai"]
 allow_indirect_imports = true
@@ -307,6 +318,8 @@ source_modules = [
     "autoprice_copilot.providers.bedrock",
     "autoprice_copilot.providers.vertex",
     "autoprice_copilot.providers.azure_foundry",
+    "autoprice_copilot.api",
+    "app",
 ]
 forbidden_modules = ["langchain_anthropic", "anthropic"]
 allow_indirect_imports = true
@@ -333,6 +346,8 @@ source_modules = [
     "autoprice_copilot.providers.anthropic",
     "autoprice_copilot.providers.vertex",
     "autoprice_copilot.providers.azure_foundry",
+    "autoprice_copilot.api",
+    "app",
 ]
 forbidden_modules = ["langchain_aws", "boto3", "botocore"]
 allow_indirect_imports = true
@@ -359,6 +374,8 @@ source_modules = [
     "autoprice_copilot.providers.anthropic",
     "autoprice_copilot.providers.bedrock",
     "autoprice_copilot.providers.vertex",
+    "autoprice_copilot.api",
+    "app",
 ]
 forbidden_modules = ["langchain_azure_ai", "azure"]
 allow_indirect_imports = true
@@ -380,6 +397,8 @@ source_modules = [
     "autoprice_copilot.rag.base",
     "autoprice_copilot.rag.documents",
     "autoprice_copilot.rag.embeddings",
+    "autoprice_copilot.api",
+    "app",
 ]
 forbidden_modules = ["chromadb"]
 allow_indirect_imports = true
@@ -401,6 +420,8 @@ source_modules = [
     "autoprice_copilot.rag.base",
     "autoprice_copilot.rag.documents",
     "autoprice_copilot.rag.chroma_store",
+    "autoprice_copilot.api",
+    "app",
 ]
 forbidden_modules = ["sentence_transformers", "torch"]
 allow_indirect_imports = true
@@ -419,6 +440,8 @@ source_modules = [
     "autoprice_copilot.wiring",
     "autoprice_copilot.mcp_server",
     "autoprice_copilot.evals",
+    "autoprice_copilot.api",
+    "app",
 ]
 forbidden_modules = ["langgraph"]
 allow_indirect_imports = true
@@ -440,6 +463,8 @@ source_modules = [
     "autoprice_copilot.evals.records",
     "autoprice_copilot.evals.scoring",
     "autoprice_copilot.evals.report",
+    "autoprice_copilot.api",
+    "app",
 ]
 forbidden_modules = ["yaml"]
 allow_indirect_imports = true
@@ -472,6 +497,7 @@ source_modules = [
     "autoprice_copilot.agent",
     "autoprice_copilot.wiring",
     "autoprice_copilot.mcp_server",
+    "autoprice_copilot.api",
 ]
 forbidden_modules = ["autoprice_copilot.evals"]
 
@@ -518,6 +544,8 @@ source_modules = [
     "autoprice_copilot.agent",
     "autoprice_copilot.wiring",
     "autoprice_copilot.evals",
+    "autoprice_copilot.api",
+    "app",
 ]
 # mcp-types is a separate top-level package (mcp.types re-exports it).
 forbidden_modules = ["mcp", "mcp_types"]
@@ -536,5 +564,99 @@ source_modules = [
     "autoprice_copilot.agent",
     "autoprice_copilot.wiring",
     "autoprice_copilot.evals",
+    "autoprice_copilot.api",
 ]
 forbidden_modules = ["autoprice_copilot.mcp_server"]
+
+[[tool.importlinter.contracts]]
+# api -> agent -> providers.errors and main -> wiring are legitimate chains, so only
+# direct imports count.
+name = "api is an entry layer: no data, pricing, rag, providers or evals"
+type = "forbidden"
+source_modules = ["autoprice_copilot.api"]
+forbidden_modules = [
+    "autoprice_copilot.data",
+    "autoprice_copilot.pricing",
+    "autoprice_copilot.rag",
+    "autoprice_copilot.providers",
+    "autoprice_copilot.evals",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+# Only api.main composes the pieces, so create_app can be tested with doubles.
+name = "the API app module does not import wiring"
+type = "forbidden"
+source_modules = ["autoprice_copilot.api.app"]
+forbidden_modules = ["autoprice_copilot.wiring"]
+
+[[tool.importlinter.contracts]]
+name = "nothing else in the package imports api"
+type = "forbidden"
+source_modules = [
+    "autoprice_copilot.schema",
+    "autoprice_copilot.config",
+    "autoprice_copilot.data",
+    "autoprice_copilot.pricing",
+    "autoprice_copilot.providers",
+    "autoprice_copilot.rag",
+    "autoprice_copilot.tools",
+    "autoprice_copilot.agent",
+    "autoprice_copilot.wiring",
+    "autoprice_copilot.evals",
+]
+forbidden_modules = ["autoprice_copilot.api"]
+
+[[tool.importlinter.contracts]]
+name = "fastapi is imported directly only by api"
+type = "forbidden"
+source_modules = [
+    "autoprice_copilot.schema",
+    "autoprice_copilot.config",
+    "autoprice_copilot.data",
+    "autoprice_copilot.pricing",
+    "autoprice_copilot.providers",
+    "autoprice_copilot.rag",
+    "autoprice_copilot.tools",
+    "autoprice_copilot.agent",
+    "autoprice_copilot.wiring",
+    "autoprice_copilot.mcp_server",
+    "autoprice_copilot.evals",
+    "app",
+]
+forbidden_modules = ["fastapi"]
+# chromadb and mcp bring web frameworks of their own; only direct imports count.
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "streamlit is imported directly only by app"
+type = "forbidden"
+source_modules = ["autoprice_copilot"]
+forbidden_modules = ["streamlit"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+# The three entry points never import each other (docs/PROYECTO.md, dependency rules).
+name = "entry points (api, mcp_server, app) are independent of each other"
+type = "independence"
+modules = ["autoprice_copilot.api", "autoprice_copilot.mcp_server", "app"]
+
+[[tool.importlinter.contracts]]
+# app -> wiring -> adapters is the legitimate chain, so only direct imports count.
+name = "app is an entry layer: no data, pricing, rag, providers or evals"
+type = "forbidden"
+source_modules = ["app"]
+forbidden_modules = [
+    "autoprice_copilot.data",
+    "autoprice_copilot.pricing",
+    "autoprice_copilot.rag",
+    "autoprice_copilot.providers",
+    "autoprice_copilot.evals",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "nothing in the package imports app"
+type = "forbidden"
+source_modules = ["autoprice_copilot"]
+forbidden_modules = ["app"]
