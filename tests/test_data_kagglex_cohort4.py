@@ -1,6 +1,8 @@
 """Tests for the kagglex-cohort4 mapping. The Hugging Face download is mocked."""
 
+import csv
 import logging
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -9,13 +11,17 @@ from autoprice_copilot.data import kagglex_cohort4
 from autoprice_copilot.data.kagglex_cohort4 import (
     REVISION,
     SOURCE_ID,
+    SPLITS,
+    MappingResult,
     TooManyInvalidRowsError,
+    discard_wrong_make_listings,
     download_listings,
     map_row,
     map_rows,
     normalize_fuel_type,
     normalize_transmission,
 )
+from autoprice_copilot.schema import CarListing
 
 
 def raw_row(**overrides: Any) -> dict[str, Any]:
@@ -173,3 +179,200 @@ def test_download_listings_uses_pinned_revision_and_maps_each_split(
     assert calls == [(SOURCE_ID, REVISION)]
     assert len(results["train"].listings) == 20
     assert len(results["validation"].listings) == 10
+
+
+# --- Phase 10 (issue #21): split two-word makes and wrong-make rows ---------------------
+
+QUALITY_CSV = Path(__file__).parent / "fixtures" / "kagglex_cohort4_quality_sample.csv"
+
+
+def read_quality_rows() -> dict[str, list[dict[str, Any]]]:
+    """Real raw rows of the dataset with quality problems, grouped by their split column."""
+    with QUALITY_CSV.open(encoding="utf-8", newline="") as sample:
+        rows = list(csv.DictReader(sample))
+    return {split: [row for row in rows if row["split"] == split] for split in SPLITS}
+
+
+def car(make: str, model: str) -> CarListing:
+    """A mapped listing; only make and model matter for the wrong-make rule."""
+    return map_row(raw_row(brand=make, model=model))
+
+
+def mapped(listings: list[CarListing]) -> MappingResult:
+    return MappingResult(listings=listings, rows_read=len(listings), rows_skipped=0)
+
+
+@pytest.mark.parametrize(
+    ("brand", "model", "expected_make", "expected_model"),
+    [
+        (
+            "Land",
+            "Rover Range Rover 5.0L Supercharged",
+            "Land Rover",
+            "Range Rover 5.0L Supercharged",
+        ),
+        ("Alfa", "Romeo Stelvio Base", "Alfa Romeo", "Stelvio Base"),
+        ("Aston", "Martin Vantage", "Aston Martin", "Vantage"),
+        (" Land ", " Rover  Defender 110 ", "Land Rover", "Defender 110"),
+    ],
+)
+def test_map_row_rejoins_known_two_word_makes(
+    brand: str, model: str, expected_make: str, expected_model: str
+) -> None:
+    listing = map_row(raw_row(brand=brand, model=model))
+
+    assert (listing.make, listing.model) == (expected_make, expected_model)
+
+
+@pytest.mark.parametrize(
+    ("brand", "model"),
+    [
+        pytest.param("Land", "Tahoe LT", id="split-make-without-second-word"),
+        pytest.param("Aston", "Martini Edition", id="second-word-must-be-a-whole-word"),
+        pytest.param("Land", "Rover", id="nothing-left-after-the-second-word"),
+        pytest.param("Ford", "Rover LR2 Base", id="model-of-a-split-make-under-another-make"),
+        pytest.param("Audi", "Romeo Giulia Base", id="model-of-alfa-romeo-under-audi"),
+        pytest.param("Toyota", None, id="missing-model"),
+        pytest.param(None, "Rover Range Rover", id="missing-make"),
+    ],
+)
+def test_map_rows_skips_rows_whose_split_make_cannot_be_repaired(
+    brand: str | None, model: str | None
+) -> None:
+    rows = [raw_row(id=1), raw_row(id=2, brand=brand, model=model)]
+
+    result = map_rows(rows, max_skipped_fraction=1.0)
+
+    assert result.rows_skipped == 1
+    assert [listing.model for listing in result.listings] == ["Camry SE"]
+
+
+def test_map_rows_logs_why_a_split_make_row_was_skipped(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.WARNING):
+        map_rows([raw_row(id=44963, brand="Land", model="Tahoe LT")], max_skipped_fraction=1.0)
+
+    assert "id=44963" in caplog.text
+    assert "Rover" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("brand", "model"),
+    [
+        ("Tesla", "Model 3 Long Range"),
+        ("Rivian", "R1S Adventure Package"),
+        ("Jeep", "Grand Cherokee"),
+    ],
+)
+def test_real_model_names_that_start_like_a_make_are_kept(brand: str, model: str) -> None:
+    listing = map_row(raw_row(brand=brand, model=model))
+
+    assert (listing.make, listing.model) == (brand, model)
+
+
+def test_wrong_make_row_is_discarded_when_the_home_make_dominates() -> None:
+    home_rows = [car("Hyundai", "Santa Fe SE") for _ in range(5)]
+    results = {"train": mapped([*home_rows, car("Mazda", "Santa Fe SE")])}
+
+    cleaned = discard_wrong_make_listings(results)["train"]
+
+    assert [listing.make for listing in cleaned.listings] == ["Hyundai"] * 5
+    assert cleaned.rows_discarded == 1
+
+
+@pytest.mark.parametrize(
+    ("home_rows", "other_rows"),
+    [
+        pytest.param(4, 1, id="home-make-below-the-minimum-rows"),
+        pytest.param(13, 3, id="home-make-less-than-five-times-as-frequent"),
+        pytest.param(5, 5, id="tie-between-two-makes"),
+    ],
+)
+def test_wrong_make_row_is_kept_when_the_evidence_is_weak(home_rows: int, other_rows: int) -> None:
+    listings = [car("Kia", "Optima Hybrid EX") for _ in range(home_rows)]
+    listings += [car("Hyundai", "Optima Hybrid EX") for _ in range(other_rows)]
+
+    cleaned = discard_wrong_make_listings({"train": mapped(listings)})["train"]
+
+    assert len(cleaned.listings) == home_rows + other_rows
+    assert cleaned.rows_discarded == 0
+
+
+def test_only_the_full_model_text_is_compared() -> None:
+    jeeps = [car("Jeep", "Grand Cherokee Limited") for _ in range(10)]
+    results = {"train": mapped([*jeeps, car("Dodge", "Grand Caravan SE")])}
+
+    cleaned = discard_wrong_make_listings(results)["train"]
+
+    assert "Grand Caravan SE" in [listing.model for listing in cleaned.listings]
+    assert cleaned.rows_discarded == 0
+
+
+def test_wrong_make_rows_are_counted_across_splits() -> None:
+    results = {
+        "train": mapped([car("Lexus", "IS 250 Base") for _ in range(5)]),
+        "validation": mapped([car("Mazda", "IS 250 Base"), car("Mazda", "CX-5 Touring")]),
+    }
+
+    cleaned = discard_wrong_make_listings(results)
+
+    assert cleaned["train"].rows_discarded == 0
+    assert [listing.model for listing in cleaned["validation"].listings] == ["CX-5 Touring"]
+    assert cleaned["validation"].rows_discarded == 1
+
+
+def test_discarded_rows_are_logged(caplog: pytest.LogCaptureFixture) -> None:
+    listings = [car("Porsche", "Cayenne Platinum Edition") for _ in range(5)]
+    listings.append(car("BMW", "Cayenne Platinum Edition"))
+
+    with caplog.at_level(logging.DEBUG, logger=kagglex_cohort4.__name__):
+        discard_wrong_make_listings({"train": mapped(listings)})
+
+    totals = [record.getMessage() for record in caplog.records if record.levelno == logging.INFO]
+    details = [record.getMessage() for record in caplog.records if record.levelno == logging.DEBUG]
+    assert len(totals) == 1
+    assert "train" in totals[0]
+    assert " 1 " in totals[0]
+    assert len(details) == 1
+    assert "BMW" in details[0]
+    assert "Porsche" in details[0]
+
+
+def fake_quality_dataset(monkeypatch: pytest.MonkeyPatch) -> None:
+    rows = read_quality_rows()
+    monkeypatch.setattr(kagglex_cohort4, "load_dataset", lambda path, revision: rows)
+
+
+def test_download_listings_repairs_the_quality_sample(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_quality_dataset(monkeypatch)
+
+    results = download_listings(max_skipped_fraction=1.0)
+
+    train, validation = results["train"], results["validation"]
+    assert (train.rows_read, train.rows_skipped, train.rows_discarded) == (15, 2, 1)
+    assert (validation.rows_read, validation.rows_skipped, validation.rows_discarded) == (6, 1, 0)
+    assert len(train.listings) == 12
+    assert len(validation.listings) == 5
+    makes = {listing.make for result in results.values() for listing in result.listings}
+    assert {"Land Rover", "Alfa Romeo"} <= makes
+    assert not {"Land", "Alfa", "Mazda"} & makes
+
+
+def test_download_listings_keeps_the_five_percent_guard_by_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_quality_dataset(monkeypatch)
+
+    with pytest.raises(TooManyInvalidRowsError):
+        download_listings()
+
+
+def test_sample_fixture_has_no_quality_problems(
+    monkeypatch: pytest.MonkeyPatch, raw_rows: list[dict[str, Any]]
+) -> None:
+    splits = {"train": raw_rows[:20], "validation": raw_rows[20:]}
+    monkeypatch.setattr(kagglex_cohort4, "load_dataset", lambda path, revision: splits)
+
+    results = download_listings()
+
+    assert all(result.rows_skipped == 0 for result in results.values())
+    assert all(result.rows_discarded == 0 for result in results.values())

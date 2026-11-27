@@ -16,7 +16,7 @@ Un asistente de IA para autos seminuevos, pensado para el mercado mexicano. Resp
 - **Cuatro puntos de entrada sobre el mismo código:** una API HTTP (FastAPI), una demo web (Streamlit), un servidor MCP para clientes como Claude Code y un script de línea de comandos. Ninguno repite lógica.
 - **Una imagen de Docker** con los datos, el modelo de precio y el índice de documentos construidos adentro, así que `docker build` y `docker run` son toda la demo.
 
-**Sobre los datos:** datos de EE. UU. como proxy; esquema listo para datos mexicanos de AutoPrice Radar. Los precios están en USD y nunca se convierten a pesos. El dataset es [`vumichien/kagglex-cohort4`](https://huggingface.co/datasets/vumichien/kagglex-cohort4); su licencia (`apache-2.0`) es la que declara la ficha del dataset, y la ficha no documenta de dónde vienen los datos. Detalles, supuestos y métricas: [`docs/DATOS.md`](docs/DATOS.md).
+**Sobre los datos:** datos de EE. UU. como proxy; esquema listo para datos mexicanos de AutoPrice Radar. Los precios están en USD y nunca se convierten a pesos. El dataset es [`vumichien/kagglex-cohort4`](https://huggingface.co/datasets/vumichien/kagglex-cohort4); su licencia (`apache-2.0`) es la que declara la ficha del dataset, y la ficha no documenta de dónde vienen los datos. Las marcas de dos palabras partidas ("Land" + "Rover ...") se reúnen y se descartan 645 filas inconsistentes (1.2 %) ([calidad de datos](docs/DATOS.md#data-quality-phase-10-issue-21)). Detalles, supuestos y métricas: [`docs/DATOS.md`](docs/DATOS.md).
 
 **Sobre los documentos:** los 27 documentos en español de `data_docs/` (trámites de compra en México, inspección, mantenimiento, conceptos técnicos) son **de elaboración propia**, con fines de demostración: ningún dataset de reseñas o fichas de autos en Hugging Face tenía una licencia confiable. No incluyen fichas técnicas de modelos ni cifras, así que preguntas como "¿cuántos caballos tiene el modelo X?" se responden con "no sé".
 
@@ -257,22 +257,22 @@ Los mismos 20 casos, el mismo prompt, temperatura configurada en 0 y 3 repeticio
 
 | Métrica | Gemini `gemini-3.5-flash-lite` | NVIDIA NIM Nemotron |
 |---|---|---|
-| Herramienta correcta | 98 % | 85 % |
+| Herramienta correcta | 97 % | 83 % |
 | Argumentos válidos | 100 % | 95 % |
 | Cita cuando correspondía | 100 % | 80 % |
-| "No sé" correcto (con revisión manual) | 97 % | 95 % |
-| Consistencia en 3 repeticiones | 95 % | 90 % |
-| Latencia p50 / p95 | 1.5 s / 2.3 s | 3.3 s / 8.7 s |
+| "No sé" correcto (con revisión manual) | 97 % | 92 % |
+| Consistencia en 3 repeticiones | 95 % | 80 % |
+| Latencia p50 / p95 | 1.5 s / 2.2 s | 2.3 s / 5.1 s |
 | Errores de límite de uso | 0 | 0 |
 
-**Decisión:** Gemini queda por defecto y NVIDIA NIM de respaldo, porque Gemini gana en calidad por más de 5 puntos (97.5 % contra 90.0 %). Lo que los números no dicen: en un caso Nemotron inventó un año y un kilometraje, en las 3 repeticiones ("el más nuevo" → 2024, 10 km), y rechazó algunas preguntas de autos como "fuera de tema". Gemini 3.5 Flash-Lite ignora la temperatura, así que su consistencia no se midió en las mismas condiciones. La primera corrida encontró dos bugs de código: no se ejecutaban las herramientas cuyo nombre llegaba con un espacio al inicio (lo mandaba Gemini), y los nombres con acento como "Huracán" no encontraban anuncios. Se arreglaron los dos y la evaluación se repitió; la corrida 1 está archivada en `evals/results/run-1/`. La tabla es la corrida 3 (fase 9, 2026-11-27), repetida en las mismas condiciones después de corregir el #6 ("CX-5" encontraba anuncios "CX-30 2.5"): ninguna de sus 24 llamadas a `search_similar_listings` cambia con la corrección, la decisión es la misma, y la corrida 2 está archivada en `evals/results/run-2/`.
+**Decisión:** Gemini queda por defecto y NVIDIA NIM de respaldo, porque Gemini gana en calidad por más de 5 puntos (96.7 % contra 87.5 %). Lo que los números no dicen: en un caso Nemotron inventó un año y un kilometraje ("el más nuevo" → 2024, 10 km; en las 3 repeticiones de las corridas 2 y 3, y en 2 de 3 en la corrida 4), y rechazó algunas preguntas de autos como "fuera de tema". Gemini 3.5 Flash-Lite ignora la temperatura, así que su consistencia no se midió en las mismas condiciones. La primera corrida encontró dos bugs de código: no se ejecutaban las herramientas cuyo nombre llegaba con un espacio al inicio (lo mandaba Gemini), y los nombres con acento como "Huracán" no encontraban anuncios. Se arreglaron los dos y la evaluación se repitió; la corrida 1 está archivada en `evals/results/run-1/`. La corrida 3 (fase 9) la repitió después de corregir el #6 ("CX-5" encontraba anuncios "CX-30 2.5"). La tabla es la corrida 4 (fase 10, 2026-11-27), repetida en las mismas condiciones después de corregir los datos del #21 (marcas de dos palabras partidas, filas de otra marca): ninguna de sus 24 llamadas a `search_similar_listings` cambia, todas las estimaciones de precio cambian con el modelo reentrenado (mediana 5.8 %) y la decisión es la misma. Las corridas 2 y 3 están archivadas en `evals/results/run-2/` y `run-3/`.
 
 ### Probado en vivo y con mocks
 
 | Componente | Cómo se probó |
 |---|---|
-| NVIDIA NIM, `nvidia/nemotron-3.5-lightning-30b-a3b` | **En vivo**: 11 preguntas fijas, una conversación de 3 turnos y tres corridas de la evaluación (60 turnos calificados cada una), 2026-11-25/26/27 |
-| Google Gemini, `gemini-3.5-flash-lite` | **En vivo**: 11 preguntas fijas, una conversación de 3 turnos y tres corridas de la evaluación (60 turnos calificados cada una), 2026-11-25/26/27 |
+| NVIDIA NIM, `nvidia/nemotron-3.5-lightning-30b-a3b` | **En vivo**: 11 preguntas fijas, una conversación de 3 turnos y cuatro corridas de la evaluación (60 turnos calificados cada una), 2026-11-25/26/27 |
+| Google Gemini, `gemini-3.5-flash-lite` | **En vivo**: 11 preguntas fijas, una conversación de 3 turnos y cuatro corridas de la evaluación (60 turnos calificados cada una), 2026-11-25/26/27 |
 | Respaldo automático entre proveedores | **En vivo** en una prueba forzada: un ID de modelo de NVIDIA que no existe dio 404 y respondió Gemini. Todos los caminos de reintento y respaldo también se prueban con mocks |
 | Embeddings `intfloat/multilingual-e5-small` + ChromaDB | **En vivo** (local): índice de los documentos reales y calibración del umbral con 20 preguntas; el mismo top-k comprobado en el host y dentro de la imagen de Docker |
 | Herramientas, citas, agente LangGraph, memoria, reintentos y respaldo, factory de proveedores, métricas de la evaluación | Pruebas automáticas con modelos de chat falsos (que también pueden fallar a propósito), un `sleep` falso y clases de SDK falsas (sin red ni llaves) |
@@ -293,7 +293,6 @@ Los mismos 20 casos, el mismo prompt, temperatura configurada en 0 y 3 repeticio
 - **#7:** el servidor MCP tarda de 22 a 58 s en arrancar, cerca del límite de conexión de 30 s que Claude Code usa por defecto. La solución temporal está arriba (`MCP_TIMEOUT`); la solución de fondo (anunciar las herramientas primero y cargar lo pesado después) se pospuso porque cambia la regla de "fallar al arrancar si falta algo".
 - **#16:** el LLM reescribe la pregunta como la consulta de `search_docs`, y esa reescritura cambia entre corridas aun con temperatura 0, así que los fragmentos citados para la misma pregunta pueden variar (13 de 17 grupos de preguntas en la evaluación). Los fragmentos citados fueron pertinentes; el efecto es sobre la reproducibilidad.
 - **#20:** `search_similar_listings` no reconoce variantes de escritura de un modelo: "CX5" (sin guion) no encuentra anuncios "CX-5", y "Mazda 3" no encuentra los "Mazda3" del dataset. El usuario recibe "no encontré anuncios" para un auto que sí está en los datos.
-- **#21:** en el dataset de kagglex, las marcas de dos palabras están partidas entre la marca y el modelo ("Land" + "Rover Range Rover ...", "Alfa" + "Romeo Stelvio ..."), y algunas filas traen un modelo de otra marca ("Mazda" + "Santa Fe SE"). Buscar anuncios de un "Land Rover" da 0 coincidencias.
 - **La memoria vive en el proceso.** La API y la demo de Streamlit guardan la memoria de cada sesión en memoria: se pierde al reiniciar y no se comparte entre procesos, por eso la API corre con un solo worker de uvicorn. Dos peticiones de la **misma** sesión al mismo tiempo podrían mezclarse; la demo es para un usuario.
 - **El baseline devuelve un precio aunque la marca o el modelo no existan en los datos** (los trata como faltantes), así que `estimate_price` no puede avisarle al LLM que el auto es desconocido. `search_similar_listings` sí lo dice (`total_matches = 0`).
 - **RAG:** cuando el agente buscó en los documentos y no encontró nada, el propio código responde "no sé". Pero el código no puede obligar al LLM a buscar: en la evaluación, Nemotron rechazó dos preguntas de autos como "fuera de tema" sin buscar (ver `docs/EVALS.md`).

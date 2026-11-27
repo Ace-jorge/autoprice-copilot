@@ -1,0 +1,22 @@
+split,id,brand,model,model_year,milage,fuel_type,engine,transmission,ext_col,int_col,accident,clean_title,target
+train,51158,Land,Rover Range Rover Sport HSE,2019,39000,Gasoline,340.0HP 3.0L V6 Cylinder Engine Gasoline Fuel,A/T,Black,Black,None reported,Yes,27000
+train,17952,Land,Rover Range Rover Sport HSE,2019,115550,Gasoline,375.0HP 5.0L 8 Cylinder Engine Gasoline Fuel,A/T,Black,Beige,None reported,Yes,38000
+train,20929,Alfa,Romeo Stelvio Base,2018,26500,Gasoline,280.0HP 2.0L 4 Cylinder Engine Gasoline Fuel,8-Speed A/T,Black,Black,None reported,Yes,53800
+train,28334,Ford,Rover LR2 Base,2015,112465,Gasoline,240.0HP 3.2L Straight 6 Cylinder Engine Gasoline Fuel,6-Speed A/T,White,Beige,None reported,Yes,11995
+train,8149,Audi,Romeo Giulia Base,2016,74000,Gasoline,280.0HP 2.0L 4 Cylinder Engine Gasoline Fuel,8-Speed A/T,White,Black,None reported,Yes,32100
+train,52470,Hyundai,Santa Fe SE,2022,35550,Gasoline,2.5L I4 16V PDI DOHC,8-Speed Automatic,Twilight Black,Gray,None reported,Yes,35995
+train,19588,Hyundai,Santa Fe SE,2021,27340,Gasoline,2.5L I4 16V PDI DOHC Turbo,8-Speed Automatic,Shimmering Silver,Black,None reported,Yes,38633
+train,37536,Hyundai,Santa Fe SE,2007,173452,Gasoline,242.0HP 3.3L V6 Cylinder Engine Gasoline Fuel,4-Speed A/T,Blue,Beige,At least 1 accident or damage reported,Yes,36740
+train,43192,Hyundai,Santa Fe SE,2021,35550,Gasoline,2.5L I4 16V PDI DOHC,6-Speed Automatic,Twilight Black,Black,At least 1 accident or damage reported,Yes,26990
+train,53693,Hyundai,Santa Fe SE,2008,160000,Gasoline,242.0HP 3.3L V6 Cylinder Engine Gasoline Fuel,A/T,Blue,Black,At least 1 accident or damage reported,Yes,7200
+train,20507,Mazda,Santa Fe SE,2021,35550,Gasoline,2.5L I4 16V,6-Speed Automatic,Twilight Black,Black,At least 1 accident or damage reported,Yes,25987
+train,13760,Jeep,Grand Cherokee Limited,2017,80150,Gasoline,293.0HP 3.6L V6 Cylinder Engine Gasoline Fuel,A/T,Black,Black,None reported,Yes,21500
+train,6431,Jeep,Grand Cherokee Limited,2014,80150,E85 Flex Fuel,290.0HP 3.6L V6 Cylinder Engine Flex Fuel Capability,A/T,White,Gray,None reported,Yes,31000
+train,13046,Dodge,Grand Caravan SE,2018,92000,E85 Flex Fuel,283.0HP 3.6L V6 Cylinder Engine Flex Fuel Capability,A/T,White,Gray,None reported,Yes,51500
+train,20905,Tesla,Model 3 Long Range,2018,61700,Gasoline,271.0HP Electric Motor Electric Fuel System,A/T,White,Black,None reported,Yes,25900
+validation,31087,Land,Rover Range Rover Sport HSE,2019,63295,Gasoline,375.0HP 5.0L 8 Cylinder Engine Gasoline Fuel,A/T,White,Black,None reported,Yes,56000
+validation,44963,Land,Tahoe LT,2012,153500,E85 Flex Fuel,320.0HP 5.3L 8 Cylinder Engine Flex Fuel Capability,6-Speed A/T,White,Beige,None reported,Yes,7500
+validation,31218,Jeep,Grand Cherokee Limited,2006,89900,Gasoline,325.0HP 5.7L 8 Cylinder Engine Gasoline Fuel,4-Speed A/T,Red,Beige,None reported,Yes,29994
+validation,24253,Jeep,Grand Cherokee Limited,2015,134000,E85 Flex Fuel,290.0HP 3.6L V6 Cylinder Engine Flex Fuel Capability,A/T,White,Black,At least 1 accident or damage reported,Yes,14500
+validation,14413,Jeep,Grand Cherokee Limited,2015,157000,E85 Flex Fuel,290.0HP 3.6L V6 Cylinder Engine Flex Fuel Capability,6-Speed A/T,White,Black,None reported,Yes,22500
+validation,3602,Rivian,R1S Adventure Package,2023,655,Gasoline,835.0HP Electric Motor Electric Fuel System,1-Speed A/T,Red,Silver,None reported,Yes,94500

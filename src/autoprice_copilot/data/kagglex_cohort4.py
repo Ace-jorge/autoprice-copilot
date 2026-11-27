@@ -1,16 +1,18 @@
 """Mapping of the ``vumichien/kagglex-cohort4`` Hugging Face dataset to ``CarListing``.
 
 Everything specific to this source lives here: its id and pinned revision, its raw
-column names and the normalization of its free-text values. The dataset card does
-not declare units; prices are assumed to be USD and ``milage`` to be miles because
-the listings are from the United States (see ``docs/DATOS.md``).
+column names, the normalization of its free-text values and the repair of its known
+quality problems (split two-word makes and rows with a model of another make). The
+dataset card does not declare units; prices are assumed to be USD and ``milage`` to be
+miles because the listings are from the United States (see ``docs/DATOS.md``).
 """
 
 import logging
 import math
 import re
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from datasets import load_dataset
@@ -32,6 +34,17 @@ KM_PER_MILE = 1.609344
 # Above this, the mapping is probably broken rather than the data being noisy.
 MAX_SKIPPED_FRACTION = 0.05
 
+# The source took the first word of the car's name as the make: "Land Rover Range Rover"
+# became "Land" + "Rover Range Rover". These three are the only makes split that way.
+TWO_WORD_MAKES = {"Land": "Land Rover", "Alfa": "Alfa Romeo", "Aston": "Aston Martin"}
+_FULL_MAKE_BY_SECOND_WORD = {full.split()[1]: full for full in TWO_WORD_MAKES.values()}
+
+# Some rows carry the exact model text of another make ("Mazda" + "Santa Fe SE"). A row
+# is discarded only with strong evidence: another make has at least HOME_MAKE_MIN_ROWS
+# rows with the same text, and at least HOME_MAKE_MIN_RATIO times as many as this make.
+HOME_MAKE_MIN_ROWS = 5
+HOME_MAKE_MIN_RATIO = 5
+
 MISSING_FUEL_MARKERS = frozenset({"–", "-", "not supported"})
 _AUTOMATIC_MARKERS = re.compile(r"\b(?:a/t|at|automatic|cvt|dct)\b", re.IGNORECASE)
 _MANUAL_MARKERS = re.compile(r"\b(?:m/t|mt|manual)\b", re.IGNORECASE)
@@ -43,11 +56,17 @@ class TooManyInvalidRowsError(RuntimeError):
 
 @dataclass(frozen=True)
 class MappingResult:
-    """Listings mapped from one split, plus how many raw rows were read and skipped."""
+    """Listings mapped from one split, plus how many raw rows were read and left out.
+
+    ``rows_skipped`` counts rows that failed to map (the 5 % guard applies to them);
+    ``rows_discarded`` counts mapped rows removed because their model belongs to
+    another make.
+    """
 
     listings: list[CarListing]
     rows_read: int
     rows_skipped: int
+    rows_discarded: int = 0
 
     @property
     def skipped_fraction(self) -> float:
@@ -100,16 +119,43 @@ def _parse_integer(value: Any, column: str) -> int:
     return int(number)
 
 
+def rejoin_two_word_make(brand: Any, model: Any) -> tuple[Any, Any]:
+    """Repair a make that the source split in two ("Land" + "Rover Range Rover Sport").
+
+    Raises ``ValueError`` when the repair would need a guess: a split make whose model
+    does not start with its second word ("Land" + "Tahoe LT"), or a model that starts
+    with that word under another make ("Ford" + "Rover LR2 Base"). Values that are not
+    text are returned unchanged, so the schema rejects them as before.
+    """
+    if not isinstance(brand, str) or not isinstance(model, str):
+        return brand, model
+    make = brand.strip()
+    words = model.split(maxsplit=1)
+    first_word = words[0] if words else ""
+    rest = words[1] if len(words) > 1 else ""
+    if make in TWO_WORD_MAKES:
+        full_make = TWO_WORD_MAKES[make]
+        if first_word != full_make.split()[1]:
+            raise ValueError(f"make {make!r} is not followed by the rest of {full_make!r}")
+        return full_make, rest
+    if first_word in _FULL_MAKE_BY_SECOND_WORD:
+        full_make = _FULL_MAKE_BY_SECOND_WORD[first_word]
+        raise ValueError(f"model {model.strip()!r} belongs to {full_make!r}, not {make!r}")
+    return make, model
+
+
 def map_row(raw: Mapping[str, Any]) -> CarListing:
     """Map one raw dataset row to a validated ``CarListing``.
 
     Raises ``ValueError`` (``ValidationError`` included) or ``TypeError`` when the
-    row cannot be mapped. Values are never adjusted to make a row pass.
+    row cannot be mapped. Values are never adjusted to make a row pass; rejoining a
+    split make is a repair of the source's format, not an adjustment.
     """
     miles = _parse_number(raw.get("milage"), "milage")
+    make, model = rejoin_two_word_make(raw.get("brand"), raw.get("model"))
     return CarListing(
-        make=raw.get("brand"),
-        model=raw.get("model"),
+        make=make,
+        model=model,
         year=_parse_integer(raw.get("model_year"), "model_year"),
         mileage_km=round(miles * KM_PER_MILE),
         transmission=normalize_transmission(raw.get("transmission")),
@@ -153,7 +199,72 @@ def map_rows(
     return result
 
 
-def download_listings(revision: str = REVISION) -> dict[str, MappingResult]:
-    """Download the dataset from Hugging Face and map each split to listings."""
+def discard_wrong_make_listings(results: Mapping[str, MappingResult]) -> dict[str, MappingResult]:
+    """Remove listings whose exact model text belongs to another make, in every split.
+
+    Makes are counted over all splits together: the rule reads only make and model
+    texts (never the price), and the app serves all splits as one set of listings.
+    """
+    make_counts = _count_makes_per_model(results.values())
+    return {
+        split: _discard_from_split(split, result, make_counts) for split, result in results.items()
+    }
+
+
+def _count_makes_per_model(results: Iterable[MappingResult]) -> dict[str, Counter[str]]:
+    """Rows of each make for each exact model text."""
+    counts: dict[str, Counter[str]] = defaultdict(Counter)
+    for result in results:
+        for listing in result.listings:
+            counts[listing.model][listing.make] += 1
+    return counts
+
+
+def _home_make(make_counts: Counter[str]) -> str:
+    """The make with most rows of a model text; a tie goes to the first name, for stable logs."""
+    return min(make_counts, key=lambda make: (-make_counts[make], make))
+
+
+def _belongs_to_another_make(listing: CarListing, make_counts: Counter[str]) -> bool:
+    """Whether another make has strong evidence of owning this listing's model text."""
+    home_make = _home_make(make_counts)
+    home_rows = make_counts[home_make]
+    return (
+        home_make != listing.make
+        and home_rows >= HOME_MAKE_MIN_ROWS
+        and home_rows >= HOME_MAKE_MIN_RATIO * make_counts[listing.make]
+    )
+
+
+def _discard_from_split(
+    split: str, result: MappingResult, make_counts: Mapping[str, Counter[str]]
+) -> MappingResult:
+    """Filter one split, logging each discarded listing at DEBUG and the total at INFO."""
+    kept: list[CarListing] = []
+    for listing in result.listings:
+        counts = make_counts[listing.model]
+        if not _belongs_to_another_make(listing, counts):
+            kept.append(listing)
+            continue
+        home_make = _home_make(counts)
+        logger.debug(
+            "Discarding %s %r: %d rows under %s, %d under %s",
+            listing.make,
+            listing.model,
+            counts[home_make],
+            home_make,
+            counts[listing.make],
+            listing.make,
+        )
+    discarded = len(result.listings) - len(kept)
+    logger.info("%s: discarded %d rows whose model belongs to another make", split, discarded)
+    return replace(result, listings=kept, rows_discarded=result.rows_discarded + discarded)
+
+
+def download_listings(
+    revision: str = REVISION, max_skipped_fraction: float = MAX_SKIPPED_FRACTION
+) -> dict[str, MappingResult]:
+    """Download the dataset from Hugging Face, map each split and discard wrong-make rows."""
     dataset = load_dataset(SOURCE_ID, revision=revision)
-    return {split: map_rows(dataset[split]) for split in SPLITS}
+    results = {split: map_rows(dataset[split], max_skipped_fraction) for split in SPLITS}
+    return discard_wrong_make_listings(results)
