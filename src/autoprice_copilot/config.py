@@ -13,11 +13,23 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PriceModelName = Literal["baseline", "radar"]
 # The single list of LLM providers. It lives here because config cannot import providers/.
-ProviderName = Literal["nvidia_nim", "gemini"]
+ProviderName = Literal[
+    "nvidia_nim", "gemini", "openai", "anthropic", "bedrock", "vertex", "azure_foundry"
+]
 # With env_ignore_empty an empty FALLBACK_PROVIDER means "use the default", so turning the
 # fallback off needs an explicit value.
 NO_FALLBACK = "none"
 FallbackProviderName = ProviderName | Literal["none"]
+# The Settings field that holds each provider's model ID (see Settings.model_id).
+_MODEL_ID_FIELDS: dict[str, str] = {
+    "nvidia_nim": "nvidia_model_id",
+    "gemini": "gemini_model_id",
+    "openai": "openai_model_id",
+    "anthropic": "anthropic_model_id",
+    "bedrock": "bedrock_model_id",
+    "vertex": "vertex_model_id",
+    "azure_foundry": "azure_foundry_model_id",
+}
 
 
 class Settings(BaseSettings):
@@ -42,12 +54,27 @@ class Settings(BaseSettings):
     # Nemotron answers faster without its reasoning step; phase 4 measures the trade-off.
     nvidia_enable_thinking: bool = False
 
+    # Mock-only providers (phase 6, see docs/PROVIDERS.md). No model, region or project is
+    # hard-coded. AWS and Google Cloud credentials stay with their SDKs' standard chains.
+    openai_api_key: SecretStr | None = None
+    openai_model_id: str | None = None
+    anthropic_api_key: SecretStr | None = None
+    anthropic_model_id: str | None = None
+    bedrock_model_id: str | None = None
+    aws_region: str | None = None
+    vertex_model_id: str | None = None
+    google_cloud_project: str | None = None
+    google_cloud_location: str | None = None
+    azure_foundry_endpoint: str | None = None
+    azure_foundry_api_key: SecretStr | None = None
+    azure_foundry_model_id: str | None = None
+
     # Agent resilience: retries per provider and call, exponential waits, then the fallback.
     fallback_provider: FallbackProviderName = "nvidia_nim"
     llm_max_attempts: int = Field(default=3, ge=1, le=10)
     llm_retry_initial_seconds: float = Field(default=2.0, ge=0.0, le=60.0)
     llm_retry_max_seconds: float = Field(default=30.0, ge=0.0, le=300.0)
-    # Only Gemini's SDK accepts a timeout; ChatNVIDIA has no such parameter.
+    # Every provider's SDK gets this timeout except ChatNVIDIA, which has no such parameter.
     llm_timeout_seconds: float = Field(default=60.0, gt=0.0, le=600.0)
 
     similar_listings_limit: int = Field(default=5, ge=1, le=20)
@@ -70,6 +97,16 @@ class Settings(BaseSettings):
     # Calibrated with scripts/check_retrieval.py (see docs/DATOS.md); higher = stricter.
     rag_min_score: float = Field(default=0.85, ge=0.0, le=1.0)
     rag_chunk_max_chars: int = Field(default=1000, ge=200, le=4000)
+
+    def model_id(self, provider: str) -> str | None:
+        """The configured model ID of ``provider`` (``None`` if it is not set).
+
+        Raises ``ValueError`` if ``provider`` is not a known provider.
+        """
+        field = _MODEL_ID_FIELDS.get(provider)
+        if field is None:
+            raise ValueError(f"Unsupported provider: {provider!r}")
+        return getattr(self, field)
 
     @model_validator(mode="after")
     def _fallback_differs_from_default(self) -> Self:
