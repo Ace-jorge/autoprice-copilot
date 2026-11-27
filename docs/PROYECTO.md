@@ -171,7 +171,7 @@ The core (the tools) depends on nothing external. The LLM, the dataset, Chroma a
 
 External libraries confined to their adapter:
 
-- Provider SDKs (`langchain_nvidia_ai_endpoints`, `langchain_google_genai`, `langchain_openai`, `langchain_anthropic`, `langchain_aws`, `langchain_google_vertexai`, `langchain_azure_ai`): only in `providers/`.
+- Provider SDKs (`langchain_nvidia_ai_endpoints`, `langchain_google_genai`, `langchain_openai`, `langchain_anthropic`, `langchain_aws`, `langchain_azure_ai`): only in `providers/`. Vertex AI uses `langchain_google_genai` with `vertexai=True`, because `langchain-google-vertexai` requires an incompatible version of `google-genai` and `ChatVertexAI` is deprecated (decided in phase 6).
 - `chromadb` and `sentence_transformers`: only in `rag/`.
 - `sklearn`: only in `pricing/`.
 - `datasets` (Hugging Face): only in `data/` and `scripts/`.
