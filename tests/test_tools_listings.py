@@ -250,3 +250,142 @@ def test_two_word_make_from_the_source_is_found() -> None:
     found = models_found(listings, make="Land Rover", model="Range Rover Sport", year=2019)
 
     assert found == ["Range Rover Sport HSE"]
+
+
+@pytest.mark.parametrize(
+    ("requested", "listed"),
+    [
+        pytest.param("CX5", "CX-5 Grand Touring", id="joined-request-hyphenated-listing"),
+        pytest.param("CX 5", "CX-5 Grand Touring", id="spaced-request-hyphenated-listing"),
+        pytest.param("CX-5", "CX5 Touring", id="hyphenated-request-joined-listing"),
+        pytest.param("CX 5", "CX5 Touring", id="spaced-request-joined-listing"),
+        pytest.param("Mazda 3", "Mazda3 i Touring", id="spaced-request-joined-listing-mazda3"),
+        pytest.param("Mazda-3", "Mazda3 i Touring", id="hyphenated-request-joined-listing-mazda3"),
+        pytest.param("Mazda3", "Mazda 3 Touring", id="joined-request-spaced-listing-mazda3"),
+        pytest.param("RX350", "RX 350 Base", id="joined-request-spaced-listing-rx350"),
+        pytest.param(
+            "C-Class C300", "C-Class C 300 4MATIC", id="joined-request-spaced-listing-c300"
+        ),
+    ],
+)
+def test_letters_and_digits_match_however_they_are_separated(requested: str, listed: str) -> None:
+    listings = [listing("Brand", listed, 2019)]
+
+    found = models_found(listings, make="Brand", model=requested, year=2019)
+
+    assert found == [listed]
+
+
+@pytest.mark.parametrize(
+    ("requested", "listed"),
+    [
+        pytest.param("335i", "335 i xDrive", id="joined-request-spaced-listing"),
+        pytest.param("335 i", "335i xDrive", id="spaced-request-joined-listing"),
+        pytest.param("X5 xDrive35i", "X5 xDrive 35i Sport Activity", id="letters-then-mixed-word"),
+        pytest.param("Coupé 335i", "Coupe 335 i", id="accent-and-spelling-variant"),
+    ],
+)
+def test_number_and_letter_suffix_match_however_they_are_separated(
+    requested: str, listed: str
+) -> None:
+    listings = [listing("BMW", listed, 2019)]
+
+    found = models_found(listings, make="BMW", model=requested, year=2019)
+
+    assert found == [listed]
+
+
+@pytest.mark.parametrize(
+    ("requested", "listed"),
+    [
+        pytest.param("ID4", "ID.4 Pro S", id="joined-request-dotted-listing"),
+        pytest.param("ID.4", "ID4 Pro S", id="dotted-request-joined-listing"),
+    ],
+)
+def test_dot_between_letters_and_digits_glues_like_a_hyphen(requested: str, listed: str) -> None:
+    listings = [listing("Volkswagen", listed, 2022)]
+
+    found = models_found(listings, make="Volkswagen", model=requested, year=2022)
+
+    assert found == [listed]
+
+
+@pytest.mark.parametrize(
+    ("requested", "listed"),
+    [
+        pytest.param("CX5", "CX-30 2.5 S Select Package", id="joined-cx5-vs-cx30-2.5"),
+        pytest.param("CX 5", "CX-30 2.5 S Select Package", id="spaced-cx5-vs-cx30-2.5"),
+        pytest.param("CX5", "CX-50 2.5 Turbo Premium Package", id="joined-cx5-vs-cx50-2.5"),
+        pytest.param("CX 5", "CX-50 2.5 Turbo Premium Package", id="spaced-cx5-vs-cx50-2.5"),
+        pytest.param("RS4", "RS 5 4.2", id="joined-rs4-vs-rs5-4.2"),
+    ],
+)
+def test_spelling_variants_do_not_bring_back_displacement_matches(
+    requested: str, listed: str
+) -> None:
+    listings = [listing("Brand", listed, 2020)]
+
+    found = models_found(listings, make="Brand", model=requested, year=2020)
+
+    assert found == []
+
+
+@pytest.mark.parametrize(
+    ("requested", "listed"),
+    [
+        pytest.param("S3", "Q3 45 S line Premium", id="s3-vs-q3-s-line"),
+        pytest.param("M5", "X5 M Competition", id="m5-vs-x5-m"),
+        pytest.param("A4", "A6 Premium 4-Door", id="a4-vs-a6-4-door"),
+    ],
+)
+def test_glued_words_must_be_neighbours(requested: str, listed: str) -> None:
+    listings = [listing("Brand", listed, 2020)]
+
+    found = models_found(listings, make="Brand", model=requested, year=2020)
+
+    assert found == []
+
+
+def test_spelling_variant_median_counts_only_the_requested_model() -> None:
+    listings = [
+        listing("Mazda", "CX-5 Touring", 2020, price=30_000.0),
+        listing("Mazda", "CX-5 Grand Touring", 2020, price=34_000.0),
+        listing("Mazda", "CX-30 2.5 S Select Package", 2020, price=20_000.0),
+        listing("Mazda", "CX-50 2.5 Turbo Premium Package", 2020, price=22_000.0),
+    ]
+
+    result = search(listings, make="Mazda", model="CX5", year=2020)
+
+    assert result.total_matches == 2
+    assert result.median_price == 32_000.0
+    assert {found.model for found in result.listings} == {"CX-5 Touring", "CX-5 Grand Touring"}
+
+
+@pytest.mark.parametrize(
+    ("requested", "listed"),
+    [
+        pytest.param("CX5", "CX-50 Turbo", id="cx5-vs-cx50"),
+        pytest.param("CX 3", "CX-30 Select", id="cx3-vs-cx30"),
+    ],
+)
+def test_different_numbers_do_not_match(requested: str, listed: str) -> None:
+    listings = [listing("Mazda", listed, 2020)]
+
+    found = models_found(listings, make="Mazda", model=requested, year=2020)
+
+    assert found == []
+
+
+@pytest.mark.parametrize(
+    ("requested", "listed"),
+    [
+        pytest.param("Mazda 3 Turbo", "Mazda3 i Touring", id="glued-pair-covered-turbo-missing"),
+        pytest.param("CX-5 Turbo", "CX5 Touring", id="glued-pair-covered-turbo-missing-cx5"),
+    ],
+)
+def test_every_requested_word_must_be_covered(requested: str, listed: str) -> None:
+    listings = [listing("Mazda", listed, 2020)]
+
+    found = models_found(listings, make="Mazda", model=requested, year=2020)
+
+    assert found == []
