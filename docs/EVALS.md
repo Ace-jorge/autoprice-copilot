@@ -362,7 +362,7 @@ Every `search_similar_listings` call recorded in run 4 and in run 5 was run agai
 | Run 4 | 24 | **0** |
 | Run 5 | 24 | **0** |
 
-No evaluated case writes a model in a spelling variant (the LLMs sent "CX-5", "Wrangler", "Huracán", "RAV4", ...), so no listing the LLM sees changes. `estimate_price` does not use the matching and the model was not retrained: its estimates are the same as in run 4 (for example 164,695.71 USD in `moneda-huracan-pesos`).
+No evaluated case writes a model in a spelling variant (the LLMs sent "Wrangler", "Nébula", "Huracán", "RAV4", ...), so no listing the LLM sees changes. `estimate_price` does not use the matching and the model was not retrained: its estimates are the same as in run 4 (for example 164,695.71 USD in `moneda-huracan-pesos`).
 
 A live check outside the evaluation shows the fix: "¿Qué precios tienen los Mazda 3 2018 en venta?" (Gemini) calls `search_similar_listings` with model "Mazda 3" and gets **36 matches, median 22,900 USD**. With the phase 10 rule the same call gets 0. For "Mazda CX5", Gemini wrote "CX-5" by itself, so that check shows what the LLM sends, not the fix (the tests and `04-implementacion.md` prove the tool).
 
@@ -405,7 +405,7 @@ Gemini stays within one turn on every metric. NVIDIA is better on the tool (+3 t
 | 3. p95 latency | not needed (gemini 2.37 s · nvidia_nim 7.26 s) | **gemini wins** (2.37 s against 7.26 s) |
 | 4. Currency (eliminatory) | neither converts | neither converts |
 
-**Same winner as runs 2 to 4:** `DEFAULT_PROVIDER=gemini`, `FALLBACK_PROVIDER=nvidia_nim`. Nothing in the configuration changes. **What is new:** with the manual corrections, the quality gap is exactly 5.0 points (116 of 120 checks against 110 of 120), the edge of the tie margin, so for the first time since run 1 the winner is decided at step 3 (latency) and not at step 1. Without the corrections it is still step 1. The gap narrowed because NVIDIA had a better day on cases that the fix does not touch (c), not because of the fix. Gemini still has the higher score on every quality metric of this run, and NVIDIA still made up a year and a mileage in one turn.
+**Same winner as runs 2 to 4:** `DEFAULT_PROVIDER=gemini`, `FALLBACK_PROVIDER=nvidia_nim`. Nothing in the configuration changes. **What is new:** with the manual corrections, the quality gap is exactly 5.0 points (116 of 120 checks against 110 of 120), the edge of the tie margin, so for the first time since run 1 the winner is decided at step 3 (latency) and not at step 1. Without the corrections it is still step 1. The tie was applied by hand to the exact counts; `apply_decision_rule` would call it a step-1 win, because the floating-point difference of the two percentages is 5.000000000000014, not 5.0 ([#28](https://github.com/Ace-jorge/autoprice-copilot/issues/28)). The winner is the same either way. The gap narrowed because NVIDIA had a better day on cases that the fix does not touch (c), not because of the fix. Gemini still has the higher score on every quality metric of this run, and NVIDIA still made up a year and a mileage in one turn.
 
 ## Run 4 (phase 10, after the #21 data fix)
 
