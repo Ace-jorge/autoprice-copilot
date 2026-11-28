@@ -24,7 +24,7 @@ def search_similar_listings(
     make_tokens = _tokens(request.make)
     model_tokens = _tokens(request.model)
     if not make_tokens or not model_tokens:
-        # Nothing to look for: without this, "?" would match everything.
+        # Nothing to look for: return before scanning the listings.
         return SimilarListingsResult(total_matches=0, median_price=None, currency=None, listings=[])
     matches = [
         listing
