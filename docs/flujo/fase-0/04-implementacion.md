@@ -168,13 +168,13 @@ Esto confirma que `UV_PYTHON` sí le gana a `.python-version` (observación B1).
 ### Verificación de la ruta local (punto 4)
 
 ```text
-$ git grep -n -F 'Users\linkp'
+$ git grep -n -F 'Users\<windows-user>'
 exit=1          # sin coincidencias en archivos rastreados
-$ git grep -n -i 'linkp'
+$ git grep -n -i '<windows-user>'
 exit=1
 ```
 
-**Duda para el coordinador:** `git grep` sale limpio en la copia de trabajo, pero los archivos `05-revision-codigo-antigravity.md` (línea 36) y `06-veredicto.md` (líneas 43 y 69) **citan la misma ruta** `C:\Users\linkp\...` al describir la observación O1. La instrucción 7 pide subirlos sin modificarlos, así que esas tres apariciones **sí quedan en la rama**. No las cambié: son archivos del revisor y del coordinador. Si se quieren limpiar, lo tiene que hacer quien los escribió.
+**Duda para el coordinador:** `git grep` sale limpio en la copia de trabajo, pero los archivos `05-revision-codigo-antigravity.md` (línea 36) y `06-veredicto.md` (líneas 43 y 69) **citan la misma ruta** `<path-to-repo>` al describir la observación O1. La instrucción 7 pide subirlos sin modificarlos, así que esas tres apariciones **sí quedan en la rama**. No las cambié: son archivos del revisor y del coordinador. Si se quieren limpiar, lo tiene que hacer quien los escribió.
 
 ### Resultado de las pruebas (local, Python 3.12.10)
 

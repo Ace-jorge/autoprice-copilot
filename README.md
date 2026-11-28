@@ -303,3 +303,7 @@ Same 20 cases, same prompt, temperature set to 0 and 3 repetitions per provider,
 - [`docs/DATOS.md`](docs/DATOS.md), [`docs/EVALS.md`](docs/EVALS.md), [`docs/PROVIDERS.md`](docs/PROVIDERS.md): data, evaluation and provider setup.
 - `docs/flujo/fase-N/`: how each phase was planned, reviewed, decided and implemented by three agents (developer, reviewer and coordinator).
 - `docs/explicaciones/fase-N.md`: a plain-Spanish explanation of each phase, written for the project owner.
+
+## License
+
+MIT, see [`LICENSE`](LICENSE). The dataset (`vumichien/kagglex-cohort4`, `apache-2.0` as declared on its card) and the embedding model (`intfloat/multilingual-e5-small`, MIT) keep their own licenses; see [`docs/DATOS.md`](docs/DATOS.md). The documents in `data_docs/` are self-authored.

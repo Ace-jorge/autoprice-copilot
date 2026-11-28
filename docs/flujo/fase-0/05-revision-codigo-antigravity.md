@@ -33,7 +33,7 @@ Ninguno.
 
 ### 1. Evitar rutas locales con usuario en reportes de implementación
 - **Ubicación:** `docs/flujo/fase-0/04-implementacion.md` (líneas 78 y 122).
-- **Qué está mal:** Las instrucciones de "Cómo correrlo" (línea 78) y la salida pegada de `pytest` (línea 122) contienen la ruta local `C:\Users\linkp\proyectos\autoprice-copilot`.
+- **Qué está mal:** Las instrucciones de "Cómo correrlo" (línea 78) y la salida pegada de `pytest` (línea 122) contienen la ruta local `<path-to-repo>`.
 - **Por qué importa:** No hay ningún secreto ni afecta al código ejecutable, pero en un repositorio público de portafolio conviene no exponer rutas locales con el nombre de usuario de Windows, sobre todo en los comandos de ejemplo.
 - **Qué propongo:** Usar un marcador genérico (`<ruta-al-repo>`) en la sección "Cómo correrlo" a partir de la próxima fase (o al actualizar este archivo si se hace ronda de cambios).
 

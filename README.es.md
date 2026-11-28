@@ -303,3 +303,7 @@ Los mismos 20 casos, el mismo prompt, temperatura configurada en 0 y 3 repeticio
 - [`docs/DATOS.md`](docs/DATOS.md), [`docs/EVALS.md`](docs/EVALS.md), [`docs/PROVIDERS.md`](docs/PROVIDERS.md): datos, evaluación y configuración de proveedores.
 - `docs/flujo/fase-N/`: cómo se planeó, revisó, decidió e implementó cada fase entre tres agentes (desarrollador, revisor y coordinador).
 - `docs/explicaciones/fase-N.md`: una explicación en español sencillo de cada fase, escrita para el dueño del proyecto.
+
+## Licencia
+
+MIT, ver [`LICENSE`](LICENSE). El dataset (`vumichien/kagglex-cohort4`, `apache-2.0` según su ficha) y el modelo de embeddings (`intfloat/multilingual-e5-small`, MIT) conservan sus propias licencias; ver [`docs/DATOS.md`](docs/DATOS.md). Los documentos de `data_docs/` son de autoría propia.

@@ -40,7 +40,7 @@ Los 23 archivos son 3 `.py` y 20 `.md`. Entre los `.md` están `CLAUDE.md`, `doc
 |---|---|---|---|
 | R1 | Excluir `*.md` de ruff (`extend-exclude = ["*.md"]`) | **Aceptada** | Lo verifiqué: ruff 0.17 incluye los `.md`. Un `uv run ruff format .` sin `--check` podría reescribir `docs/PROYECTO.md` o `CLAUDE.md`, que nadie salvo el usuario debe tocar. Además, cualquier bloque de Python de ejemplo en un documento de flujo podría tumbar el CI. Ruff está para el código, no para la documentación. |
 | R2 | Probar los cuatro opcionales en `test_blank_optional_string_becomes_none` | **Aceptada** | Cuesta dos argumentos y dos `assert`. Protege justo el refactor de la fase 1 (`CarFeatures`/`CarListing`), donde ese validador se va a mover. |
-| O1 | Quitar la ruta local `C:\Users\linkp\...` de `04-implementacion.md` | **Aceptada** | No es un secreto, pero expone el usuario de Windows en un repo público de portafolio, y ya hay ronda de cambios. Se usa `<ruta-al-repo>`. |
+| O1 | Quitar la ruta local `<path-to-repo>` de `04-implementacion.md` | **Aceptada** | No es un secreto, pero expone el usuario de Windows en un repo público de portafolio, y ya hay ronda de cambios. Se usa `<ruta-al-repo>`. |
 | O2 | Confirmar el CI en GitHub Actions | **Aceptada y obligatoria** | La fase 0 entrega "CI". Sin una corrida real no está verificado que existan `actions/checkout@v7` y `astral-sh/setup-uv@v10`, ni que funcione en `ubuntu-latest`. Es condición para aprobar. |
 
 ### Cambios del desarrollador respecto al plan
@@ -66,7 +66,7 @@ Los 23 archivos son 3 `.py` y 20 `.md`. Entre los `.md` están `CLAUDE.md`, `doc
 1. En `pyproject.toml`, sección `[tool.ruff]`, agrega `extend-exclude = ["*.md"]`. Verifica que `uv run ruff format --check .` reporte **3 files** y que `uv run ruff check .` siga en verde. Pega las dos salidas.
 2. En `tests/test_schema.py`, `test_blank_optional_string_becomes_none` pasa `blank` a los **cuatro** opcionales (`version`, `fuel_type`, `city`, `cosmetic_condition`) y comprueba que los cuatro quedan en `None`.
 3. En `docs/explicaciones/fase-0.md`, reescribe la respuesta a la pregunta 3 (y la viñeta de `extra="forbid"` de la sección 2 si repite la idea) con el ejemplo correcto de C1: un campo opcional mal nombrado (`ciudad` en vez de `city`) que sin `forbid` se perdería en silencio.
-4. En `04-implementacion.md`, cambia todas las apariciones de `C:\Users\linkp\proyectos\autoprice-copilot` por `<ruta-al-repo>`. Comprueba con `git grep -n "Users\\\\linkp"` que no queda ninguna en la rama.
+4. En `04-implementacion.md`, cambia todas las apariciones de la ruta local del repositorio por `<ruta-al-repo>`. Comprueba con `git grep -n "Users\\\\<windows-user>"` que no queda ninguna en la rama.
 5. Agrega al final de `04-implementacion.md` una sección **"Ronda 2"** con los cambios de los puntos 1 a 4 y la salida de `uv sync --locked`, `uv run ruff check .`, `uv run ruff format --check .` y `uv run pytest`. **No borres** la ronda 1.
 6. CI en GitHub: el **usuario** sube la rama (`git push -u origin fase-0-esqueleto`). En la "Ronda 2" anota, para **cada** job (3.11 y 3.12), si quedó en verde y la línea que imprimió el paso `Show Python version`. Si algún job falla, corrígelo y explica la causa. Sin esto no se aprueba la fase.
 7. Haz commit de `docs/flujo/fase-0/05-revision-codigo-antigravity.md` y `06-veredicto.md` **sin modificarlos**, en un commit `docs:` aparte.
