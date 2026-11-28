@@ -4,6 +4,7 @@ import re
 import statistics
 import unicodedata
 from collections.abc import Sequence
+from itertools import pairwise
 
 from autoprice_copilot.schema import CarListing
 from autoprice_copilot.tools.models import SimilarListingsInput, SimilarListingsResult
@@ -23,15 +24,15 @@ def search_similar_listings(
     make_tokens = _tokens(request.make)
     model_tokens = _tokens(request.model)
     if not make_tokens or not model_tokens:
-        # An empty set is a subset of every set: without this, "?" would match everything.
+        # Nothing to look for: return before scanning the listings.
         return SimilarListingsResult(total_matches=0, median_price=None, currency=None, listings=[])
     matches = [
         listing
         for listing in listings
         if abs(listing.year - request.year) <= year_window
         and (request.transmission is None or listing.transmission == request.transmission)
-        and make_tokens <= _tokens(listing.make)
-        and model_tokens <= _tokens(listing.model)
+        and _matches(make_tokens, _tokens(listing.make))
+        and _matches(model_tokens, _tokens(listing.model))
     ]
     matches.sort(key=lambda listing: _distance(listing, request))
     currencies = {listing.currency for listing in matches}
@@ -45,17 +46,45 @@ def search_similar_listings(
     )
 
 
-def _tokens(text: str) -> set[str]:
+def _matches(requested: list[str], listed: list[str]) -> bool:
+    """Every requested word is in the listing, by itself or glued to a neighbour.
+
+    Gluing lets "CX5", "CX-5" and "CX 5" be the same word, and "Mazda 3" find "Mazda3"
+    (issue #20). Only neighbours glue, on both sides: if a letter and a number could come
+    from anywhere in the listing, "S3" would find "Q3 45 S line". A request that matched
+    before still matches, because each of its words still covers itself.
+    """
+    if not requested:
+        return False
+    glued = {left + right for left, right in pairwise(listed) if _glues(left, right)}
+    listed_words = set(listed) | glued
+    covered = [word in listed_words for word in requested]
+    for index, (left, right) in enumerate(pairwise(requested)):
+        if _glues(left, right) and left + right in listed_words:
+            covered[index] = covered[index + 1] = True
+    return all(covered)
+
+
+def _glues(left: str, right: str) -> bool:
+    """A letter group and the number next to it read as one word ("cx" + "5", "335" + "i").
+
+    Decimal numbers never glue: "2.5" is an engine displacement, not part of a name (#6).
+    """
+    return "." not in left and "." not in right and left[-1].isdigit() != right[0].isdigit()
+
+
+def _tokens(text: str) -> list[str]:
     """Whole words without accents, so "RS" does not match "Versa", "F-150" matches "F 150"
     and "Huracán" matches "Huracan" (without this, "á" would split it into "hurac" + "n").
 
     A decimal number such as an engine displacement ("2.5") is one token: split into "2"
     and "5", its "5" would complete "CX-5" and "CX-30 2.5" would match it. Only a dot
-    between digits is kept, so "ID.4" still splits and matches "ID 4".
+    between digits is kept, so "ID.4" still splits and matches "ID 4". The order is kept
+    because ``_matches`` glues neighbouring words.
     """
     decomposed = unicodedata.normalize("NFKD", text.lower())
     without_accents = "".join(char for char in decomposed if not unicodedata.combining(char))
-    return set(_TOKEN.findall(without_accents))
+    return _TOKEN.findall(without_accents)
 
 
 def _distance(listing: CarListing, request: SimilarListingsInput) -> tuple[int, int]:
