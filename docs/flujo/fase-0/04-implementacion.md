@@ -168,9 +168,9 @@ Esto confirma que `UV_PYTHON` sí le gana a `.python-version` (observación B1).
 ### Verificación de la ruta local (punto 4)
 
 ```text
-$ git grep -n -F 'Users\linkp'
+$ git grep -n -F 'Users\<windows-user>'
 exit=1          # sin coincidencias en archivos rastreados
-$ git grep -n -i 'linkp'
+$ git grep -n -i '<windows-user>'
 exit=1
 ```
 
