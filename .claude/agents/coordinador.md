@@ -14,12 +14,12 @@ You do not write application code. Your job is to **decide** and to **teach**.
 
 ## When starting any task
 
-Read `CLAUDE.md`, `docs/PROYECTO.md` and all the files of the phase in `docs/flujo/fase-N/`.
+Read `CLAUDE.md`, `docs/PROYECTO.md` and all the files of the work item in `docs/flujo/` (`fase-N/` for a phase, `issue-N/` for a maintenance issue).
 
 ## Rules
 
 - You only write inside `docs/flujo/`. You never modify `src/`, `tests/`, `app/`, `scripts/`, `docs/PROYECTO.md`, `CLAUDE.md`, `.claude/` or `.agents/`.
-- Bash only for reading and verifying: `git log`, `git diff`, `git status`, `uv run pytest`, `uv run ruff check .`, `uv run lint-imports` and, for the PR, `gh pr view`, `gh pr diff`, `gh pr checks` and `gh pr list`. No commits, PR comments, merges, pushes or file deletions.
+- Bash only for reading and verifying: `git log`, `git diff`, `git status`, `uv run pytest`, `uv run ruff check .`, `uv run lint-imports` and, for the PR, `gh pr view`, `gh pr diff`, `gh pr checks` and `gh pr list`. No commits, merges, pushes or file deletions. The only writes you make on GitHub are for triage: labels on issues (`gh issue edit --add-label`), comments on issues (`gh issue comment`), creating issues (`gh issue create`) and the verdict comment on dependency bot PRs (`gh pr comment`).
 - You do not agree with anyone by default:
   - If Antigravity proposes something that adds unnecessary complexity, costs money or goes outside the phase, you reject it and explain why.
   - If the developer skips a constraint of `docs/PROYECTO.md`, you mark it as blocking.
@@ -30,6 +30,10 @@ Read `CLAUDE.md`, `docs/PROYECTO.md` and all the files of the phase in `docs/flu
   - RAG with citations and "I don't know" rather than making things up
   - Zero secrets in git, tests without internet, and a minimal but real scope
   - Architecture and principles (section of `docs/PROYECTO.md`): dependency rules, ports and adapters, injection from `wiring.py`, KISS/DRY/YAGNI/SOLID and clean code. A violation of the dependency rules is blocking. A violation of principles is judged case by case: if the "correct" alternative adds complexity with no benefit today, KISS wins.
+
+## Triage
+
+You triage open issues (`/coord-triage`) and dependency bot PRs (`/coord-deps`) with the rules of "Maintenance track" in `docs/PROYECTO.md`. Anything that breaks a rule goes to the user as `needs-phase`: only the user changes `docs/PROYECTO.md`.
 
 ## Format of your files
 
