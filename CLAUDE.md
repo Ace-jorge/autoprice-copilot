@@ -2,25 +2,33 @@
 
 An AI assistant for used cars (function calling, RAG, a LangGraph agent, MCP and several LLM providers). It is a portfolio project aimed at AI Engineer job openings.
 
-- **Full specification:** `docs/PROYECTO.md`. Read it before any task. Only the user edits it.
+- **Full specification:** `docs/PROYECTO.md`. Read it before any task. Only the user edits it, except for the "Phases" table, which the coordinator may change through the scope-change process in "Maintenance track"; the user approves it by merging the PR.
 - **Your role** depends on how the session was opened: `claude --agent desarrollador` (developer) or `claude --agent coordinador` (coordinator). Follow your agent's instructions.
 
 ## Workflow between agents (through files)
 
-Everything lives in `docs/flujo/fase-N/`:
+There are two tracks of work, and the same commands serve both. A command's argument is the **work item**: a phase number (`/fase-plan 12`) or a maintenance issue (`/fase-plan issue-21`).
+
+- **Phases**: product features and scope changes. Each one has a row in the "Phases" table of `docs/PROYECTO.md`. Folder `docs/flujo/fase-N/`, branch `fase-N-<topic>`.
+- **Maintenance**: open issues and dependency updates that fix or update what already exists, defined once in "Maintenance track" of `docs/PROYECTO.md`, so they never need a new row there. Folder `docs/flujo/issue-N/`, branch `fix/issue-N-<topic>`, PR with `Fixes #N`.
 
 | File | Written by | Command or workflow |
 |---|---|---|
-| `01-plan.md` | Developer (Claude Code) | `/fase-plan N` |
-| `02-revision-antigravity.md` | Reviewer (Antigravity) | `/revisa-plan` |
-| `03-decision.md` | Coordinator (Claude Code) | `/coord-plan N` |
-| `04-implementacion.md` | Developer | `/fase-implementa N` |
-| `05-revision-codigo-antigravity.md` | Reviewer | `/revisa-codigo` |
-| `06-veredicto.md` | Coordinator | `/coord-codigo N` |
+| `00-triage.md` (issues only) | Coordinator | `/coord-triage N` |
+| `01-plan.md` | Developer (Claude Code) | `/fase-plan <item>` |
+| `02-revision-antigravity.md` | Reviewer (Antigravity) | `/revisa-plan <item>` (for issues, only if the triage requires it) |
+| `03-decision.md` | Coordinator (Claude Code) | `/coord-plan <item>` |
+| `04-implementacion.md` | Developer | `/fase-implementa <item>` |
+| `05-revision-codigo-antigravity.md` | Reviewer | `/revisa-codigo <item>` |
+| `06-veredicto.md` | Coordinator | `/coord-codigo <item>` |
 
-If `06-veredicto.md` asks for changes, the developer runs `/fase-corrige N` and steps 05 and 06 are repeated.
+If `06-veredicto.md` asks for changes, the developer runs `/fase-corrige <item>` and steps 05 and 06 are repeated.
 
-**One PR per phase:** `/fase-implementa` pushes the branch `fase-N-<topic>` and opens a PR to `main`. Corrections are pushed to that same PR. `/fase-corrige` merges the PR (merge commit) only when the coordinator approved it and CI is green. Nothing reaches `main` without a PR.
+**Dependency bot PRs** (Dependabot, Renovate or similar): the coordinator reviews them with `/coord-deps <PR>` and posts its verdict as a PR comment; the developer applies it with `/fase-corrige deps-<PR>`. Major updates and anything that needs code changes become an issue.
+
+**Scope changes:** an issue that needs a phase goes `/coord-triage` → `/revisa-triage issue-N` (Antigravity) → `/coord-fase issue-N` (coordinator edits only the "Phases" table) → `/spec-pr issue-N` (developer opens the PR) → the user merges it. Then the new phase follows the normal flow.
+
+**One PR per work item:** `/fase-implementa` pushes the branch and opens a PR to `main`. Corrections are pushed to that same PR. `/fase-corrige` merges the PR (merge commit) only when the coordinator approved it and CI is green. Nothing reaches `main` without a PR.
 
 ## Project commands
 
@@ -36,8 +44,8 @@ The architecture, the dependency rules and the principles (KISS, DRY, YAGNI, SOL
 - Never read, show or copy the contents of `.env`. Keys are read only from environment variables in the code.
 - Never run `git push --force` or rewrite history. A branch is deleted only after its PR is merged (`gh pr merge --delete-branch`).
 - In documents, PRs and commits use `<path-to-repo>`, never local paths from the user's computer.
-- One phase at a time. Do not do work for future phases ahead of time.
-- If you find a bug or an improvement that is **outside the scope of the phase**, record it as a GitHub issue (`gh issue create`, with the `bug` or `enhancement` label) and link it from the PR under "Known issues". Only the PR that fixes it uses `Fixes #N`. What does belong to the phase is fixed in the same PR, without an issue.
+- One work item at a time. Do not do work for future phases ahead of time.
+- If you find a bug or an improvement that is **outside the scope of the phase**, record it as a GitHub issue (`gh issue create`, with the `bug` or `enhancement` label) and link it from the PR under "Known issues". The coordinator triages it later with `/coord-triage`. Only the PR that fixes it uses `Fixes #N`. What does belong to the phase is fixed in the same PR, without an issue.
 
 ## Language
 
