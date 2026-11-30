@@ -1,6 +1,6 @@
 # AutoPrice Copilot — Project specification
 
-> Source of truth for the three agents (developer, reviewer and coordinator). Only the user modifies it.
+> Source of truth for the three agents (developer, reviewer and coordinator). Only the user modifies it, except for the "Phases" table, which the coordinator may also change through the scope-change process in "Maintenance track"; the user approves every change by merging its PR.
 
 ## Project goal
 
@@ -216,7 +216,7 @@ Work outside the phases does not need a new row in this file: it follows this tr
 3. It does not change the architecture or the dependency rules.
 4. It does not change a contract in this file: the data schema, the `PriceModel` or `Retriever` interfaces, the public API or the constraints.
 
-If any rule fails, the item is labeled `needs-phase` and goes to the user, who decides whether to add a phase to this file. Items in this track are labeled `maintenance`.
+If any rule fails, the item is labeled `needs-phase` and follows the scope-change process below. Items in this track are labeled `maintenance`.
 
 **Issues.** Work item `issue-N` (N = the GitHub issue number), folder `docs/flujo/issue-N/`, branch `fix/issue-N-<topic>`, one PR whose body has `Fixes #N`. The flow is the same as a phase, but lighter:
 
@@ -233,6 +233,21 @@ If any rule fails, the item is labeled `needs-phase` and goes to the user, who d
 - **REJECTED**: an update that adds a new dependency or that the project should not take.
 
 The developer applies the verdict with `/fase-corrige deps-<PR>`: it merges only an APPROVED PR with green CI.
+
+**Scope changes (`needs-phase`).** When the triage says an issue needs a phase:
+
+1. The coordinator writes `docs/flujo/issue-N/00-triage.md` with the rule that fails and a **proposed change** to the "Phases" table.
+2. Antigravity reviews it (`/revisa-triage issue-N`) and writes `00b-revision-triage-antigravity.md` with AGREE or DISAGREE. It checks that the issue really cannot be fixed in the maintenance track and that the proposal is the smallest change that solves it.
+3. Only with AGREE, the coordinator edits this file (`/coord-fase issue-N`). With DISAGREE, the coordinator revises the triage and asks for a new review, or hands the disagreement to the user; it never edits on its own.
+4. The developer opens a PR with only that change (`/spec-pr issue-N`). **The user approves the scope change by merging that PR**; no agent merges it.
+
+The coordinator may only make these edits, and nothing else in this file:
+
+- **Add** a phase at the end of the "Phases" table, in the same style as the other rows, citing the issue (`Fixes #N` in its text).
+- **Reorder or renumber pending phases** to change their priority. A phase is pending if it has no folder in `docs/flujo/`, no branch and no PR.
+- **Update the note under the table** so it names the last phase and the issues that stay open.
+
+It never changes, removes or renumbers a phase that has started or finished, and never touches any other section (constraints, schema, interfaces, architecture, principles or this track).
 
 ## Phases
 

@@ -2,7 +2,7 @@
 
 An AI assistant for used cars (function calling, RAG, a LangGraph agent, MCP and several LLM providers). It is a portfolio project aimed at AI Engineer job openings.
 
-- **Full specification:** `docs/PROYECTO.md`. Read it before any task. Only the user edits it.
+- **Full specification:** `docs/PROYECTO.md`. Read it before any task. Only the user edits it, except for the "Phases" table, which the coordinator may change through the scope-change process in "Maintenance track"; the user approves it by merging the PR.
 - **Your role** depends on how the session was opened: `claude --agent desarrollador` (developer) or `claude --agent coordinador` (coordinator). Follow your agent's instructions.
 
 ## Workflow between agents (through files)
@@ -25,6 +25,8 @@ There are two tracks of work, and the same commands serve both. A command's argu
 If `06-veredicto.md` asks for changes, the developer runs `/fase-corrige <item>` and steps 05 and 06 are repeated.
 
 **Dependency bot PRs** (Dependabot, Renovate or similar): the coordinator reviews them with `/coord-deps <PR>` and posts its verdict as a PR comment; the developer applies it with `/fase-corrige deps-<PR>`. Major updates and anything that needs code changes become an issue.
+
+**Scope changes:** an issue that needs a phase goes `/coord-triage` → `/revisa-triage issue-N` (Antigravity) → `/coord-fase issue-N` (coordinator edits only the "Phases" table) → `/spec-pr issue-N` (developer opens the PR) → the user merges it. Then the new phase follows the normal flow.
 
 **One PR per work item:** `/fase-implementa` pushes the branch and opens a PR to `main`. Corrections are pushed to that same PR. `/fase-corrige` merges the PR (merge commit) only when the coordinator approved it and CI is green. Nothing reaches `main` without a PR.
 

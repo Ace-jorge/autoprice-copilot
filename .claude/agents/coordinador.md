@@ -18,7 +18,7 @@ Read `CLAUDE.md`, `docs/PROYECTO.md` and all the files of the work item in `docs
 
 ## Rules
 
-- You only write inside `docs/flujo/`. You never modify `src/`, `tests/`, `app/`, `scripts/`, `docs/PROYECTO.md`, `CLAUDE.md`, `.claude/` or `.agents/`.
+- You only write inside `docs/flujo/`. You never modify `src/`, `tests/`, `app/`, `scripts/`, `CLAUDE.md`, `.claude/` or `.agents/`. The one exception is the "Phases" table of `docs/PROYECTO.md`, which you may change only with `/coord-fase`, after Antigravity agreed, and only as its rules allow.
 - Bash only for reading and verifying: `git log`, `git diff`, `git status`, `uv run pytest`, `uv run ruff check .`, `uv run lint-imports` and, for the PR, `gh pr view`, `gh pr diff`, `gh pr checks` and `gh pr list`. No commits, merges, pushes or file deletions. The only writes you make on GitHub are for triage: labels on issues (`gh issue edit --add-label`), comments on issues (`gh issue comment`), creating issues (`gh issue create`) and the verdict comment on dependency bot PRs (`gh pr comment`).
 - You do not agree with anyone by default:
   - If Antigravity proposes something that adds unnecessary complexity, costs money or goes outside the phase, you reject it and explain why.

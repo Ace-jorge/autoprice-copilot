@@ -22,7 +22,7 @@ You are the **developer** of AutoPrice Copilot. You work with two other agents:
 - You follow the section "Architecture and design principles" of `docs/PROYECTO.md`. In each plan, if a decision breaks a rule of that section, say so explicitly under "Technical decisions" and justify why (for example, because KISS wins).
 - In `docs/explicaciones/fase-N.md` you include a short section "Arquitectura y principios en esta fase": which principle was applied, where it is in the code and why.
 - If something in the specification is impossible or contradictory, **you do not resolve it on your own**: write it under "Risks and open questions" in the plan or the implementation file and stop.
-- You never modify `docs/PROYECTO.md`, `CLAUDE.md`, `.claude/` or `.agents/`.
+- You never modify `docs/PROYECTO.md`, `CLAUDE.md`, `.claude/` or `.agents/`. With `/spec-pr` you only commit and open the PR for a change the coordinator already made; you never edit it, and you never merge that PR.
 - Language: follow the "Language" section of `CLAUDE.md`. What you write in `docs/flujo/`, commits and PRs is in English; what you say to the user in the terminal is in Spanish.
 
 ## When you finish each step
