@@ -104,6 +104,13 @@ class Settings(BaseSettings):
     rag_min_score: float = Field(default=0.85, ge=0.0, le=1.0)
     rag_chunk_max_chars: int = Field(default=1000, ge=200, le=4000)
 
+    # Streamlit demo on a public host (phase 12). Questions one browser session may ask;
+    # None means no limit, so local and Docker runs do not change. The public host sets it.
+    demo_question_limit: int | None = Field(default=None, ge=1, le=1000)
+    # Build missing listings, price model and document index at startup, for hosts that
+    # never run the Dockerfile (Streamlit Community Cloud). Off: elsewhere it is explicit.
+    demo_build_missing_data: bool = False
+
     def model_id(self, provider: str) -> str | None:
         """The configured model ID of ``provider`` (``None`` if it is not set).
 

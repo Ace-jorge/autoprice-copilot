@@ -70,6 +70,8 @@ def test_settings_have_defaults_when_environment_is_empty(clean_env: pytest.Monk
     assert settings.rag_top_k == 4
     assert settings.rag_min_score == 0.85
     assert settings.rag_chunk_max_chars == 1000
+    assert settings.demo_question_limit is None
+    assert settings.demo_build_missing_data is False
     for name in NEW_PROVIDER_FIELDS:
         assert getattr(settings, name) is None, name
 
@@ -109,6 +111,16 @@ def test_unquoted_custom_prefix_is_accepted_with_its_trailing_space(
     settings = Settings()
 
     assert settings.embedding_query_prefix == "consulta: "
+
+
+def test_demo_settings_are_read_from_environment(clean_env: pytest.MonkeyPatch) -> None:
+    clean_env.setenv("DEMO_QUESTION_LIMIT", "10")
+    clean_env.setenv("DEMO_BUILD_MISSING_DATA", "true")
+
+    settings = Settings()
+
+    assert settings.demo_question_limit == 10
+    assert settings.demo_build_missing_data is True
 
 
 def test_rag_settings_are_read_from_environment(clean_env: pytest.MonkeyPatch) -> None:
@@ -203,6 +215,7 @@ def test_empty_variables_count_as_not_set(clean_env: pytest.MonkeyPatch) -> None
         pytest.param("RAG_MIN_SCORE", "1.5", id="min-score-above-one"),
         pytest.param("RAG_TOP_K", "0", id="zero-top-k"),
         pytest.param("RAG_CHUNK_MAX_CHARS", "50", id="tiny-chunks"),
+        pytest.param("DEMO_QUESTION_LIMIT", "0", id="zero-question-limit"),
     ],
 )
 def test_out_of_range_numbers_are_rejected(
