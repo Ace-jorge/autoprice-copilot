@@ -185,6 +185,30 @@ uv run --env-file .env streamlit run app/streamlit_app.py
 
 Un chat en español. Cada pestaña del navegador es su propia conversación, "Nueva conversación" empieza otra, y "Detalles" debajo de cada respuesta muestra el proveedor, el estado y las herramientas que se llamaron con sus argumentos.
 
+#### Publicar la demo en Streamlit Community Cloud
+
+La demo puede correr gratis en [Streamlit Community Cloud](https://streamlit.io/cloud). El repositorio ya está preparado, pero la app todavía no está publicada, así que no hay enlace público.
+
+1. Crea una app desde este repositorio con el archivo principal `app/streamlit_app.py`. En "Advanced settings" elige **Python 3.12**. Las dependencias salen de `uv.lock`: déjalo como el único archivo de dependencias (no agregues un `requirements.txt`).
+2. Usa claves de cuentas **sin facturación activada** (el endpoint gratuito de NVIDIA NIM y el nivel gratuito de Gemini). Con la facturación activada, el uso por encima del nivel gratuito se puede cobrar, y el límite de preguntas de abajo no lo impide.
+3. Pega los secretos en "Advanced settings" → "Secrets", en el nivel raíz (sin `[sección]`). Reemplaza cada `"..."`:
+
+   ```toml
+   GOOGLE_API_KEY = "..."
+   GEMINI_MODEL_ID = "..."
+   NVIDIA_API_KEY = "..."
+   NVIDIA_MODEL_ID = "..."
+   DEMO_BUILD_MISSING_DATA = true
+   DEMO_QUESTION_LIMIT = 10
+   ```
+
+   Cada secreto del nivel raíz se vuelve una variable de entorno y pisa la que tenga el mismo nombre, igual que hace Streamlit. Para probarlo en local, el mismo contenido va en `.streamlit/secrets.toml`, que git y `.dockerignore` ya ignoran; nunca lo subas al repositorio.
+4. El primer arranque descarga los anuncios, entrena el modelo de precios y construye el índice de documentos con los mismos scripts que el Dockerfile (unos 2 minutos en una laptop; más en el servidor gratuito). El servidor no garantiza que los archivos se conserven, así que puede repetirse después de un reinicio o de que la app se duerma (12 horas sin visitas). Si un script falla, la página dice cuál y los detalles quedan en el registro de la app.
+
+**Qué hace y qué no hace el límite de preguntas:** `DEMO_QUESTION_LIMIT` cuenta las preguntas de una sesión del navegador, y "Nueva conversación" no lo reinicia. Recargar la página o abrir otro navegador empieza una cuenta nueva, así que solo frena el uso casual; no es un control de seguridad. El límite real de la cuota es el nivel gratuito de cada proveedor, con el respaldo al otro proveedor. Sin `DEMO_QUESTION_LIMIT` (en local o con Docker) no hay límite.
+
+**Memoria:** el proceso de la app llegó a unos 1.5 GB en local (Windows, con los datos ya construidos). Community Cloud le da a cada app entre 690 MB y 2.7 GB y puede cambiarlo; si la app se pasa, el servidor la detiene y muestra su propia página de "resource limits".
+
 ### Línea de comandos
 
 ```bash
@@ -280,6 +304,7 @@ Los mismos 20 casos, el mismo prompt, temperatura configurada en 0 y 3 repeticio
 | Servidor MCP | **En vivo con Claude Code como cliente** (5 preguntas, 2026-11-26; la solución con `MCP_TIMEOUT` en 7 corridas más, 2026-11-27) y con `scripts/check_mcp_server.py` por stdio sobre los datos reales. Las pruebas automáticas usan el cliente MCP real, en memoria y por un subproceso stdio, con dobles de prueba detrás de las herramientas. Las métricas de la evaluación de arriba son del agente, no de MCP |
 | FastAPI (`POST /chat`, `GET /health`) | **En vivo**, en local con `uvicorn` y dentro del contenedor de Docker, con Gemini y NVIDIA NIM, incluido un segundo turno en la misma sesión (2026-11-26/27). Pruebas automáticas con `TestClient` sobre el agente real con modelos de chat falsos: sesiones, validación, proveedores que fallan, "no sé", detalles de error ocultos, errores de arranque |
 | Demo de Streamlit | **En vivo**, en local y dentro del contenedor de Docker (el GIF de arriba). Pruebas automáticas con `AppTest` de Streamlit (sin navegador) sobre un agente falso |
+| Streamlit Community Cloud | Preparado y probado con mocks; este PR no lo publica. `AppTest` cubre los secretos, la construcción de datos (con los scripts reemplazados por uno falso), su mensaje de error y el límite de preguntas. Los scripts reales y los LLM en vivo se corrieron una vez en local con un archivo de secretos temporal |
 | Imagen de Docker | **Construida y corrida en local** (Docker Desktop en Windows, 2026-11-26/27): chequeo de salud, API y Streamlit. **No se construye en CI** (descargaría los datos y el modelo en cada build) |
 | OpenAI, Anthropic, Amazon Bedrock, Azure AI Foundry | **Solo mocks, nunca en vivo.** Pruebas del adaptador y pruebas de cable: un turno del agente con el SDK real contra un servidor HTTP falso (el `Stubber` de botocore para Bedrock), que revisan los esquemas de herramientas enviados, la llamada a herramienta interpretada, el resultado devuelto y un 429 reintentado |
 | Google Vertex AI | **Solo mocks, nunca en vivo.** Solo pruebas del adaptador, sin prueba de cable: es el mismo SDK que Gemini (probado en vivo) con su backend de Vertex AI |
