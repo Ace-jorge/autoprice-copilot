@@ -4,6 +4,8 @@ An AI assistant for used cars, aimed at the Mexican market. It answers three kin
 
 ![Demo: the Streamlit chat answering a price question, a comparison, a document question with sources and an "I don't know"](docs/assets/demo.gif)
 
+**Live demo:** `<link coming soon>` (Streamlit Community Cloud, free tier: limited questions per visit).
+
 [Leer en español](README.es.md)
 
 **Stack:** Python · LLMs · Function Calling · RAG · Vector database (ChromaDB) · AI agents with LangGraph · MCP · NVIDIA NIM (Nemotron) and Google Gemini live · OpenAI, Anthropic Claude, Amazon Bedrock, Google Vertex AI and Azure AI Foundry with mocks · FastAPI · Streamlit · Docker.
@@ -184,6 +186,24 @@ uv run --env-file .env streamlit run app/streamlit_app.py
 ```
 
 A chat in Spanish. Each browser tab is its own conversation, "Nueva conversación" starts a new one, and "Detalles" under each answer shows the provider, the status and the tools called with their arguments.
+
+#### Deploying the demo on Streamlit Community Cloud
+
+1. Create an app from this repository with the main file `app/streamlit_app.py` and Python 3.12. Dependencies come from `uv.lock` (keep it as the only dependency file).
+2. In the app's secrets, add the same variables as `.env`, at the root level, plus `DEMO_BUILD_MISSING_DATA = true`:
+
+   ```toml
+   GOOGLE_API_KEY = "..."
+   GEMINI_MODEL_ID = "..."
+   DEFAULT_PROVIDER = "gemini"
+   NVIDIA_API_KEY = "..."
+   NVIDIA_MODEL_ID = "..."
+   FALLBACK_PROVIDER = "nvidia_nim"   # or "none" without an NVIDIA key
+   DEMO_BUILD_MISSING_DATA = true
+   DEMO_QUESTION_LIMIT = 10
+   ```
+
+3. The first start downloads the listings, trains the price model and builds the document index with the same scripts as the Dockerfile (a few minutes). Each browser session can ask `DEMO_QUESTION_LIMIT` questions, so a public link cannot use up the free-tier quota.
 
 ### Command line
 
