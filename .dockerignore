@@ -1,6 +1,7 @@
 # Secrets never enter the build context, so no image can contain a key.
 .env
 .env.*
+.streamlit/secrets.toml
 # Downloaded and built inside the image (Dockerfile), never copied from the host.
 data/
 .venv/
