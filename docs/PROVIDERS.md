@@ -13,19 +13,19 @@ AutoPrice Copilot can use seven LLM providers through the same function, `get_ch
 |---|---|
 | NVIDIA NIM (`nvidia_nim`) | **Live** (free endpoint), plus offline tests |
 | Google Gemini (`gemini`) | **Live** (free tier), plus offline tests |
-| OpenAI (`openai`) | **Mocks with wire tests**: the real SDK against a fake HTTP server, through a full agent turn. Never called live |
+| OpenAI (`openai`) | **Mocks with wire tests**: the real SDK against a fake HTTP server, through a full agent turn. Plus one **manual live check** by the project owner, only with `gpt-6-luna` (see [OpenAI](#openai-openai--mocks-plus-a-manual-live-check)) |
 | Anthropic Claude (`anthropic`) | **Mocks with wire tests**. Never called live |
 | Amazon Bedrock (`bedrock`) | **Mocks with wire tests** (botocore's `Stubber` instead of AWS). Never called live |
 | Azure AI Foundry (`azure_foundry`) | **Mocks with wire tests**. Never called live |
 | Google Vertex AI (`vertex`) | **Mocks, adapter tests only, no wire test.** Never called live |
 
-What the offline tests prove for the five mock-only providers:
+What the offline tests prove for the five paid providers:
 
-- **The adapter builds the SDK class with our settings.** That covers the model, key, region, project or endpoint, the temperature and the timeout, and that the SDK makes a single attempt so the agent's own retries count every rate limit.
+- **The adapter builds the SDK class with our settings.** That covers the model, key, region, project or endpoint, the temperature (and OpenAI's reasoning effort) and the timeout, and that the SDK makes a single attempt so the agent's own retries count every rate limit.
 - **The SDK's errors are classified correctly.** A 429 is retried, a 5xx or a timeout is retried, and a 4xx or missing credentials go to the fallback.
 - **The wire tests (all but Vertex) run one agent turn through the real SDK.** The SDK sends our three tool schemas, parses the provider's own tool-call format, sends the tool result back in that format, and reports a 429 that the agent retries.
 
-What they cannot prove: that a given model ID exists, is enabled for your account or region, or accepts every parameter. Nothing on this list was run against a real account, because none of these five providers has a free tier without a payment method.
+What they cannot prove: that a given model ID exists, is enabled for your account or region, or accepts every parameter. Apart from the manual OpenAI check, none of these providers was run against a real account, because none of the five has a free tier without a payment method.
 
 Vertex AI has no wire test because its HTTP layer is the same SDK as Gemini (which is tested live) behind Google Cloud authentication, and the SDK has no supported offline hook for it.
 
@@ -43,7 +43,7 @@ Vertex AI has no wire test because its HTTP layer is the same SDK as Gemini (whi
 
 Settings shared by every provider: `LLM_TEMPERATURE` (0 by default, the evaluation protocol), `LLM_TIMEOUT_SECONDS` (every SDK except `ChatNVIDIA`, which has no timeout), and `LLM_MAX_ATTEMPTS` / `LLM_RETRY_INITIAL_SECONDS` / `LLM_RETRY_MAX_SECONDS` (the agent's retries).
 
-**Example model IDs.** The model IDs below were checked in each provider's official documentation on **2026-11-26** and were **not tested live**. Model lists change every few months, so check the linked page first. Where no ID could be confirmed, none is given.
+**Example model IDs.** The model IDs below were checked in each provider's official documentation on **2026-11-26** and were **not tested live**, except `gpt-6-luna`. Model lists change every few months, so check the linked page first. Where no ID could be confirmed, none is given.
 
 ## NVIDIA NIM (`nvidia_nim`) — live
 
@@ -68,17 +68,32 @@ GEMINI_MODEL_ID=gemini-3.5-flash-lite
 - SDK: `ChatGoogleGenerativeAI` (`langchain-google-genai`) on the Gemini Developer API.
 - **Do not export `GOOGLE_GENAI_USE_VERTEXAI`.** If it is `true` in the environment, the Google SDK sends Gemini calls to Vertex AI (a billed endpoint). This app picks the backend with `DEFAULT_PROVIDER` / `--provider` (`gemini` or `vertex`), never with that variable.
 
-## OpenAI (`openai`) — mocks only
+## OpenAI (`openai`) — mocks, plus a manual live check
 
 ```dotenv
 OPENAI_API_KEY=
 OPENAI_MODEL_ID=
+OPENAI_REASONING_EFFORT=
 ```
 
 - Account: [platform.openai.com](https://platform.openai.com). Paid (prepaid credits); there is no free API tier.
-- Model: any model with function calling from [the models page](https://developers.openai.com/api/docs/models). Example: `gpt-6-luna`, the page's cost-optimized model, which lists "Functions" among its tools (checked 2026-11-26, not tested live).
-- SDK: `ChatOpenAI` (`langchain-openai`), Chat Completions API.
-- Restriction: OpenAI's reasoning models may accept only the default temperature. `langchain-openai` drops `temperature` by itself for `gpt-5*` models; for others, a rejected parameter is a 400 error, which the agent treats as fatal and answers with the fallback.
+- Model: any model with function calling from [the models page](https://developers.openai.com/api/docs/models). Example: `gpt-6-luna`, the page's cost-optimized model, which lists "Functions" among its tools (checked 2026-11-26). **Use it with `OPENAI_REASONING_EFFORT=none`.**
+- SDK: `ChatOpenAI` (`langchain-openai`). The SDK picks the API: the Responses API for `gpt-6*` models when the request has tools, which is always the case in the agent, and Chat Completions for most other models.
+- **Temperature restriction.** OpenAI does not accept `temperature` while a model reasons ([deployment checklist](https://developers.openai.com/api/docs/guides/deployment-checklist), read 2026-12-31), so `OPENAI_REASONING_EFFORT` decides whether `LLM_TEMPERATURE` is sent:
+
+  | `OPENAI_REASONING_EFFORT` | Effort sent | `LLM_TEMPERATURE` sent |
+  |---|---|---|
+  | `none` | `none`: the model does not reason | Yes |
+  | `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | That value | No |
+  | Empty (default), `gpt-6*` model | Nothing: the model uses its own default | No |
+  | Empty (default), any other model | Nothing | Yes, but `langchain-openai` drops it for `gpt-5*` models |
+
+  - **Empty with `gpt-6-luna` works, but it reasons** (`medium` is its default): slower, with billed reasoning tokens, and `LLM_TEMPERATURE` has no effect.
+  - **`none` is not the default because some models reject it with a 400**, for example GPT-6 Astra. Check the values your model accepts in the [reasoning guide](https://developers.openai.com/api/docs/guides/reasoning#reasoning-effort) (read 2026-12-31) and on its model page.
+  - If a model that is not `gpt-6*` rejects `temperature`, set an effort it supports: the temperature is then not sent.
+  - A value the model does not accept is a 400, which the agent treats as fatal and answers with the fallback. A value outside the table stops the app at startup.
+  - Known limitation: [Microsoft's page about these models on Azure](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/reasoning) (read 2026-12-31) says that `gpt-5.6-terra` and `gpt-5.6-luna` reject tools on Chat Completions with an effort other than `none`. The SDK uses Chat Completions for those names, so leave the variable empty with them. Not checked against OpenAI's own API.
+- **What ran live.** One combination, called by hand by the project owner on 2026-12-31 (UTC): `gpt-6-luna`, effort `none`, temperature 0. It used a temporary change equivalent to the current code, not the merged code. Every other model and effort, and the empty default, rest only on OpenAI's documentation and the offline tests.
 
 ## Anthropic Claude (`anthropic`) — mocks only
 

@@ -6,13 +6,13 @@ Un asistente de IA para autos seminuevos, pensado para el mercado mexicano. Resp
 
 [Read in English](README.md)
 
-**Stack:** Python · LLMs · Function Calling · RAG · Base de datos vectorial (ChromaDB) · Agentes de IA con LangGraph · MCP · NVIDIA NIM (Nemotron) y Google Gemini en vivo · OpenAI, Anthropic Claude, Amazon Bedrock, Google Vertex AI y Azure AI Foundry con mocks · FastAPI · Streamlit · Docker.
+**Stack:** Python · LLMs · Function Calling · RAG · Base de datos vectorial (ChromaDB) · Agentes de IA con LangGraph · MCP · NVIDIA NIM (Nemotron) y Google Gemini en vivo · OpenAI con mocks y una prueba manual en vivo · Anthropic Claude, Amazon Bedrock, Google Vertex AI y Azure AI Foundry con mocks · FastAPI · Streamlit · Docker.
 
 ## Qué hace
 
 - **Tres herramientas, implementadas una sola vez** (`tools/`): `estimate_price` (un baseline de scikit-learn detrás de la interfaz `PriceModel`), `search_similar_listings` (anuncios reales de un dataset de Hugging Face) y `search_docs` (RAG sobre 27 documentos en español con embeddings locales y ChromaDB). Por debajo de un umbral de similitud calibrado, `search_docs` dice "no encontré" en vez de devolver coincidencias débiles.
 - **Un agente en LangGraph** (`agent/`) elige las herramientas con function calling. Guarda memoria por sesión, reintenta con espera exponencial y pasa solo al otro proveedor de LLM si uno falla. Las citas las agrega el código, y cuando los documentos no cubren la pregunta, el propio código responde "no sé".
-- **Siete proveedores de LLM detrás de una sola factory** (`providers/`): NVIDIA NIM y Gemini probados en vivo y comparados con una evaluación; cinco más probados con mocks.
+- **Siete proveedores de LLM detrás de una sola factory** (`providers/`): NVIDIA NIM y Gemini probados en vivo y comparados con una evaluación; OpenAI probado con mocks y una prueba manual en vivo; cuatro más probados solo con mocks.
 - **Cuatro puntos de entrada sobre el mismo código:** una API HTTP (FastAPI), una demo web (Streamlit), un servidor MCP para clientes como Claude Code y un script de línea de comandos. Ninguno repite lógica.
 - **Una imagen de Docker** con los datos, el modelo de precio y el índice de documentos construidos adentro, así que `docker build` y `docker run` son toda la demo.
 
@@ -43,7 +43,7 @@ flowchart TD
     subgraph adapters["Adaptadores"]
         baseline["BaselinePriceModel (scikit-learn)<br/>AutoPriceRadarModel (stub)"]
         chroma["ChromaRetriever<br/>(ChromaDB + embeddings locales)"]
-        llms["NVIDIA NIM · Gemini (en vivo)<br/>OpenAI · Anthropic · Bedrock · Vertex AI · Azure AI Foundry (mocks)"]
+        llms["NVIDIA NIM · Gemini (en vivo)<br/>OpenAI (mocks + prueba manual en vivo)<br/>Anthropic · Bedrock · Vertex AI · Azure AI Foundry (mocks)"]
     end
     api --> agent
     app --> agent
@@ -227,13 +227,13 @@ El agente funciona con cualquiera de siete proveedores, que se eligen con `DEFAU
 |---|---|---|
 | NVIDIA NIM | `nvidia_nim` | **En vivo** |
 | Google Gemini | `gemini` | **En vivo** |
-| OpenAI | `openai` | Mocks, con pruebas de cable |
+| OpenAI | `openai` | Mocks, con pruebas de cable, más una prueba manual en vivo con `gpt-6-luna` |
 | Anthropic Claude | `anthropic` | Mocks, con pruebas de cable |
 | Amazon Bedrock | `bedrock` | Mocks, con pruebas de cable |
 | Azure AI Foundry | `azure_foundry` | Mocks, con pruebas de cable |
 | Google Vertex AI | `vertex` | Mocks, solo pruebas del adaptador (sin prueba de cable) |
 
-Los cinco proveedores con mocks **nunca se llamaron en vivo**: ninguno tiene un nivel gratuito sin método de pago. Sus variables, credenciales, modelos de ejemplo y restricciones conocidas están en [`docs/PROVIDERS.md`](docs/PROVIDERS.md) (en inglés).
+Los últimos cuatro **nunca se llamaron en vivo**. OpenAI solo se llamó en vivo a mano, con un modelo (`gpt-6-luna`, 2026-12-31). Ninguno de estos cinco tiene un nivel gratuito sin método de pago. Sus variables, credenciales, modelos de ejemplo y restricciones conocidas están en [`docs/PROVIDERS.md`](docs/PROVIDERS.md) (en inglés).
 
 ## Servidor MCP
 
@@ -306,7 +306,8 @@ Los mismos 20 casos, el mismo prompt, temperatura configurada en 0 y 3 repeticio
 | Demo de Streamlit | **En vivo**, en local y dentro del contenedor de Docker (el GIF de arriba). Pruebas automáticas con `AppTest` de Streamlit (sin navegador) sobre un agente falso |
 | Streamlit Community Cloud | Preparado y probado con mocks; todavía no está publicado. `AppTest` cubre los secretos, la construcción de datos (con los scripts reemplazados por uno falso), su mensaje de error y el límite de preguntas. Los scripts reales y los LLM en vivo se corrieron una vez en local con un archivo de secretos temporal |
 | Imagen de Docker | **Construida y corrida en local** (Docker Desktop en Windows, 2026-11-26/27): chequeo de salud, API y Streamlit. **No se construye en CI** (descargaría los datos y el modelo en cada build) |
-| OpenAI, Anthropic, Amazon Bedrock, Azure AI Foundry | **Solo mocks, nunca en vivo.** Pruebas del adaptador y pruebas de cable: un turno del agente con el SDK real contra un servidor HTTP falso (el `Stubber` de botocore para Bedrock), que revisan los esquemas de herramientas enviados, la llamada a herramienta interpretada, el resultado devuelto y un 429 reintentado |
+| OpenAI | Mocks: las mismas pruebas del adaptador y de cable que la fila de abajo, más una prueba de cable de la Responses API. **Una prueba manual en vivo** del dueño del proyecto, solo con `gpt-6-luna` (2026-12-31 UTC, esfuerzo de razonamiento `none`, temperatura 0), con un cambio temporal equivalente al código actual, no con el código final |
+| Anthropic, Amazon Bedrock, Azure AI Foundry | **Solo mocks, nunca en vivo.** Pruebas del adaptador y pruebas de cable: un turno del agente con el SDK real contra un servidor HTTP falso (el `Stubber` de botocore para Bedrock), que revisan los esquemas de herramientas enviados, la llamada a herramienta interpretada, el resultado devuelto y un 429 reintentado |
 | Google Vertex AI | **Solo mocks, nunca en vivo.** Solo pruebas del adaptador, sin prueba de cable: es el mismo SDK que Gemini (probado en vivo) con su backend de Vertex AI |
 
 - **Por qué Nemotron y no DeepSeek:** NVIDIA retiró el endpoint gratuito de DeepSeek. El modelo es solo `NVIDIA_MODEL_ID`, así que volver a DeepSeek no requiere cambiar código.
