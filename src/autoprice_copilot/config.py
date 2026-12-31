@@ -23,6 +23,10 @@ ProviderName = Literal[
 # fallback off needs an explicit value.
 NO_FALLBACK = "none"
 FallbackProviderName = ProviderName | Literal["none"]
+# OpenAI's reasoning efforts; which ones a model accepts depends on the model. With "none" the
+# model does not reason, and only then does OpenAI accept a temperature (issue #36).
+NO_REASONING = "none"
+OpenAIReasoningEffort = Literal["none", "minimal", "low", "medium", "high", "xhigh", "max"]
 # The Settings field that holds each provider's model ID (see Settings.model_id).
 _MODEL_ID_FIELDS: dict[str, str] = {
     "nvidia_nim": "nvidia_model_id",
@@ -57,10 +61,13 @@ class Settings(BaseSettings):
     # Nemotron answers faster without its reasoning step; phase 4 measures the trade-off.
     nvidia_enable_thinking: bool = False
 
-    # Mock-only providers (phase 6, see docs/PROVIDERS.md). No model, region or project is
-    # hard-coded. AWS and Google Cloud credentials stay with their SDKs' standard chains.
+    # Paid providers (phase 6; docs/PROVIDERS.md says how each was tested). No model, region or
+    # project is hard-coded. AWS and Google Cloud credentials stay with their SDKs' chains.
     openai_api_key: SecretStr | None = None
     openai_model_id: str | None = None
+    # None sends no effort, so each model uses its own default. A default of "none" would be
+    # a 400 for the models that reject it, and an empty variable could not turn it off.
+    openai_reasoning_effort: OpenAIReasoningEffort | None = None
     anthropic_api_key: SecretStr | None = None
     anthropic_model_id: str | None = None
     bedrock_model_id: str | None = None

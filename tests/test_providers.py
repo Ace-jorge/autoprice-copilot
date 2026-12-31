@@ -146,10 +146,37 @@ def test_openai_builds_chat_openai_from_settings() -> None:
     assert secret(model.kwargs.pop("api_key")) == "fake-openai-key"
     assert model.kwargs == {
         "model": "gpt-fake",
+        "reasoning_effort": None,
         "temperature": 0.3,
         "timeout": 60.0,
         "max_retries": 0,
     }
+
+
+@pytest.mark.usefixtures("fake_sdks")
+@pytest.mark.parametrize(
+    ("model_id", "effort", "temperature"),
+    [
+        pytest.param("gpt-fake", None, 0.3, id="unset-other-model"),
+        pytest.param("gpt-6-luna", None, None, id="unset-gpt-6"),
+        # The SDK also ignores the case of the name when it picks the Responses API.
+        pytest.param("GPT-6-luna", None, None, id="unset-gpt-6-upper-case"),
+        pytest.param("gpt-6-luna", "none", 0.3, id="none"),
+        pytest.param("gpt-6-luna", "low", None, id="low-gpt-6"),
+        pytest.param("gpt-fake", "low", None, id="low-other-model"),
+    ],
+)
+def test_openai_temperature_is_passed_only_if_the_model_does_not_reason(
+    model_id: str, effort: str | None, temperature: float | None
+) -> None:
+    configured = {**CONFIGURED, "openai_model_id": model_id, "openai_reasoning_effort": effort}
+
+    model = get_chat_model("openai", Settings(**configured))
+
+    assert isinstance(model, RecordingChatModel)
+    # ``None`` means "not sent": the wire tests check that the key is absent from the request.
+    assert model.kwargs["temperature"] == temperature
+    assert model.kwargs["reasoning_effort"] == effort
 
 
 @pytest.mark.usefixtures("fake_sdks")

@@ -1,4 +1,4 @@
-"""Wire-level tests: one agent turn through the real SDK of each mock-only provider.
+"""Wire-level tests: one agent turn through the real SDK of each phase 6 provider.
 
 The adapter builds the model with our settings and the real SDK class; only the provider's
 API is fake (an HTTP ``MockTransport``, or botocore's ``Stubber`` for Bedrock). So these
@@ -37,6 +37,9 @@ from autoprice_copilot.tools.models import (
 from autoprice_copilot.tools.toolbox import Toolbox
 
 AZURE_ENDPOINT = "https://fake-resource.services.ai.azure.com/openai/v1"
+# A real model name on purpose: the SDK and our adapter choose what to send by its prefix.
+GPT_6_MODEL_ID = "gpt-6-luna"
+OPENAI_RESPONSES_ENDPOINT = "https://api.openai.com/v1/responses"
 # Built into ``Settings`` inside ``serve()``, after ``isolated_sdks`` has cleared the shell.
 CONFIGURED: dict[str, Any] = {
     "openai_api_key": "fake-openai-key",
@@ -105,7 +108,7 @@ class FakeProvider:
 
 
 class OpenAIWire:
-    """Chat Completions format, used by OpenAI and by Azure AI Foundry's v1 endpoint.
+    """Chat Completions format: Azure AI Foundry, and OpenAI models other than ``gpt-6*``.
 
     https://platform.openai.com/docs/api-reference/chat/object
     https://learn.microsoft.com/azure/ai-foundry/openai/latest
@@ -119,13 +122,17 @@ class OpenAIWire:
         def handle(request: httpx.Request) -> httpx.Response:
             fake.urls.append(str(request.url))
             fake.requests.append(json.loads(request.content))
-            return self.response(fake.next_reply())
+            return self.answer(fake.requests[-1], fake)
 
         real_class = getattr(self.adapter_module, self.class_name)
         client = httpx.Client(transport=httpx.MockTransport(handle))
         monkeypatch.setattr(
             self.adapter_module, self.class_name, partial(real_class, http_client=client)
         )
+
+    def answer(self, request: dict[str, Any], fake: FakeProvider) -> httpx.Response:
+        """The API's answer to ``request``: here, always the next reply."""
+        return self.response(fake.next_reply())
 
     @staticmethod
     def response(reply: Reply) -> httpx.Response:
@@ -162,6 +169,76 @@ class OpenAIWire:
     def tool_result(request: dict[str, Any]) -> tuple[str, str]:
         [message] = [m for m in request["messages"] if m["role"] == "tool"]
         return message["tool_call_id"], message["content"]
+
+
+class OpenAIResponsesWire(OpenAIWire):
+    """Responses API format: the SDK uses it for ``gpt-6*`` when the request has tools.
+
+    Like the real API, it rejects ``temperature`` with a 400 while the model reasons, which is
+    always except with effort ``none`` (issue #36).
+    https://developers.openai.com/api/docs/guides/deployment-checklist
+    """
+
+    def answer(self, request: dict[str, Any], fake: FakeProvider) -> httpx.Response:
+        effort = request.get("reasoning", {}).get("effort")
+        if "temperature" in request and effort != "none":
+            message = "Unsupported parameter: 'temperature' is not supported with this model."
+            error = {"message": message, "type": "invalid_request_error", "param": "temperature"}
+            return httpx.Response(400, json={"error": error})
+        return super().answer(request, fake)
+
+    @staticmethod
+    def response(reply: Reply) -> httpx.Response:
+        assert not isinstance(reply, RateLimitReply), "not used with this wire"
+        if isinstance(reply, ToolCallReply):
+            item: dict[str, Any] = {
+                "type": "function_call",
+                "id": "fc_fake",
+                "call_id": reply.call_id,
+                "name": reply.name,
+                "arguments": json.dumps(reply.arguments),
+                "status": "completed",
+            }
+        else:
+            item = {
+                "type": "message",
+                "id": "msg_fake",
+                "role": "assistant",
+                "status": "completed",
+                "content": [{"type": "output_text", "text": reply.text, "annotations": []}],
+            }
+        return httpx.Response(
+            200,
+            json={
+                # Unique per response, as in the real API: it becomes the message's ID, and
+                # LangGraph replaces a message that repeats one.
+                "id": f"resp_{item['id']}",
+                "object": "response",
+                "created_at": 0,
+                "model": GPT_6_MODEL_ID,
+                "status": "completed",
+                "output": [item],
+                "parallel_tool_calls": True,
+                "tool_choice": "auto",
+                "tools": [],
+                "usage": {
+                    "input_tokens": 10,
+                    "input_tokens_details": {"cached_tokens": 0},
+                    "output_tokens": 5,
+                    "output_tokens_details": {"reasoning_tokens": 0},
+                    "total_tokens": 15,
+                },
+            },
+        )
+
+    @staticmethod
+    def tool_names(request: dict[str, Any]) -> set[str]:
+        return {tool["name"] for tool in request["tools"]}
+
+    @staticmethod
+    def tool_result(request: dict[str, Any]) -> tuple[str, str]:
+        [item] = [i for i in request["input"] if i.get("type") == "function_call_output"]
+        return item["call_id"], item["output"]
 
 
 class AnthropicWire:
@@ -383,3 +460,62 @@ def test_rate_limit_from_provider_is_retried_by_the_agent(
     assert sleep.waits == [2.0]
     # One request per attempt: the SDK itself did not retry.
     assert len(fake.requests) == 2
+
+
+@pytest.mark.parametrize(
+    ("effort_setting", "expected"),
+    [
+        pytest.param(
+            {"openai_reasoning_effort": "none"},
+            {"temperature": 0.0, "reasoning": {"effort": "none"}},
+            id="none-sends-temperature",
+        ),
+        pytest.param(
+            {"openai_reasoning_effort": "low"},
+            {"reasoning": {"effort": "low"}},
+            id="low-omits-temperature",
+        ),
+        pytest.param({}, {}, id="unset-omits-both"),
+    ],
+)
+def test_gpt_6_turn_sends_temperature_only_when_the_model_does_not_reason(
+    monkeypatch: pytest.MonkeyPatch,
+    tools: list[BaseTool],
+    effort_setting: dict[str, str],
+    expected: dict[str, Any],
+) -> None:
+    """Regression test for issue #36: ``gpt-6-luna`` answered every request with a 400."""
+    fake = FakeProvider([ToolCallReply(ESTIMATE_PRICE_TOOL_NAME, CAMRY), TextReply(FINAL_TEXT)])
+    wire = OpenAIResponsesWire(openai, "ChatOpenAI")
+    wire.install(monkeypatch, fake)
+    settings = Settings(**{**CONFIGURED, "openai_model_id": GPT_6_MODEL_ID, **effort_setting})
+
+    answer = ask("openai", get_chat_model("openai", settings), tools, RecordingSleep())
+
+    assert answer.completed, [attempt.error_message for attempt in answer.attempts]
+    assert answer.answer == FINAL_TEXT
+    # Both requests of the turn: the question, and the follow-up with the tool result.
+    assert fake.urls == [OPENAI_RESPONSES_ENDPOINT] * 2
+    for request in fake.requests:
+        sent = {key: request[key] for key in ("temperature", "reasoning") if key in request}
+        assert sent == expected
+        assert wire.tool_names(request) == ALL_TOOLS
+    call_id, result = wire.tool_result(fake.requests[1])
+    assert call_id == CALL_ID
+    assert json.loads(result)["estimated_price"] == 20_000
+
+
+def test_other_openai_models_keep_temperature_and_get_no_effort_by_default(
+    monkeypatch: pytest.MonkeyPatch, tools: list[BaseTool]
+) -> None:
+    fake = FakeProvider([TextReply(FINAL_TEXT)])
+    model = serve(monkeypatch, "openai", fake)
+
+    answer = ask("openai", model, tools, RecordingSleep())
+
+    assert answer.completed
+    assert fake.urls == [EXPECTED_ENDPOINTS["openai"]]
+    [request] = fake.requests
+    assert request["temperature"] == 0.0
+    assert "reasoning_effort" not in request
+    assert "reasoning" not in request
