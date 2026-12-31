@@ -10,7 +10,7 @@ from pydantic import ValidationError
 
 from autoprice_copilot.config import QUOTE_CHARACTERS, ProviderName, Settings
 
-# The settings of the mock-only providers (phase 6), with an example value for each.
+# The settings of the paid providers (phase 6), with an example value for each.
 NEW_PROVIDER_FIELDS = {
     "openai_api_key": "fake-openai-key",
     "openai_model_id": "gpt-fake",
@@ -326,6 +326,34 @@ def test_every_provider_name_has_a_model_id_setting(clean_env: pytest.MonkeyPatc
     settings = Settings()
 
     assert all(settings.model_id(provider) is None for provider in get_args(ProviderName))
+
+
+@pytest.mark.parametrize("value", [None, ""], ids=["not-set", "empty"])
+def test_openai_reasoning_effort_is_unset_by_default(
+    clean_env: pytest.MonkeyPatch, value: str | None
+) -> None:
+    if value is not None:
+        clean_env.setenv("OPENAI_REASONING_EFFORT", value)
+
+    assert Settings().openai_reasoning_effort is None
+
+
+@pytest.mark.parametrize("value", ["none", "low", "max"])
+def test_openai_reasoning_effort_is_read_from_environment(
+    clean_env: pytest.MonkeyPatch, value: str
+) -> None:
+    clean_env.setenv("OPENAI_REASONING_EFFORT", value)
+
+    assert Settings().openai_reasoning_effort == value
+
+
+def test_unknown_openai_reasoning_effort_is_rejected_with_the_valid_ones(
+    clean_env: pytest.MonkeyPatch,
+) -> None:
+    clean_env.setenv("OPENAI_REASONING_EFFORT", "off")
+
+    with pytest.raises(ValidationError, match=r"openai_reasoning_effort\s.*'none'.*'max'"):
+        Settings()
 
 
 def test_model_id_of_an_unknown_provider_is_rejected(clean_env: pytest.MonkeyPatch) -> None:
