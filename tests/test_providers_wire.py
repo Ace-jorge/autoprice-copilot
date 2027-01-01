@@ -1,10 +1,13 @@
-"""Wire-level tests: one agent turn through the real SDK of each phase 6 provider.
+"""Wire-level tests: agent turns through the real provider SDKs.
+
+They cover one turn of each phase 6 provider, and the fallback from Gemini to NVIDIA NIM.
 
 The adapter builds the model with our settings and the real SDK class; only the provider's
-API is fake (an HTTP ``MockTransport``, or botocore's ``Stubber`` for Bedrock). So these
-tests check what the SDK really sends (our three tool schemas, the tool result) and what it
-really parses (the provider-native tool call, a 429), with the network blocked. Vertex AI
-has no test here: see docs/PROVIDERS.md.
+API is fake (an HTTP ``MockTransport``, botocore's ``Stubber`` for Bedrock, or a replaced
+``requests.Session.send`` for NVIDIA NIM). So these tests check what the SDK really sends
+(our three tool schemas, the tool result) and what it really parses (the provider-native
+tool call, a 429), with the network blocked. Vertex AI has no test here: see
+docs/PROVIDERS.md.
 """
 
 import json
@@ -17,17 +20,27 @@ from urllib.parse import urlsplit
 import httpx
 import httpx2
 import pytest
+import requests
 from botocore.stub import Stubber
-from fakes import FakePriceModel, FakeRetriever, RecordingSleep, isolate_provider_sdks
+from fakes import (
+    FakePriceModel,
+    FakeRetriever,
+    FakeToolCallingModel,
+    RecordingSleep,
+    isolate_provider_sdks,
+)
 from langchain_core.language_models import BaseChatModel
+from langchain_core.load import dumpd
+from langchain_core.messages import AIMessage
 from langchain_core.tools import BaseTool
 
 from autoprice_copilot.agent.copilot import AgentAnswer, CopilotAgent
 from autoprice_copilot.agent.resilience import RetryPolicy
 from autoprice_copilot.config import Settings
-from autoprice_copilot.providers import anthropic, azure_foundry, openai
+from autoprice_copilot.pricing.base import PriceEstimate, PriceModel
+from autoprice_copilot.providers import anthropic, azure_foundry, gemini, openai
 from autoprice_copilot.providers.factory import get_chat_model
-from autoprice_copilot.schema import CarListing
+from autoprice_copilot.schema import CarFeatures, CarListing
 from autoprice_copilot.tools.langchain_tools import build_langchain_tools
 from autoprice_copilot.tools.models import (
     ESTIMATE_PRICE_TOOL_NAME,
@@ -40,6 +53,9 @@ AZURE_ENDPOINT = "https://fake-resource.services.ai.azure.com/openai/v1"
 # A real model name on purpose: the SDK and our adapter choose what to send by its prefix.
 GPT_6_MODEL_ID = "gpt-6-luna"
 OPENAI_RESPONSES_ENDPOINT = "https://api.openai.com/v1/responses"
+# Also a real one: with an ID it does not know, ``ChatNVIDIA`` asks the API for its models.
+NVIDIA_MODEL_ID = "nvidia/nemotron-3.5-lightning-30b-a3b"
+NVIDIA_ENDPOINT = "https://integrate.api.nvidia.com/v1/chat/completions"
 # Built into ``Settings`` inside ``serve()``, after ``isolated_sdks`` has cleared the shell.
 CONFIGURED: dict[str, Any] = {
     "openai_api_key": "fake-openai-key",
@@ -51,6 +67,10 @@ CONFIGURED: dict[str, Any] = {
     "azure_foundry_endpoint": AZURE_ENDPOINT,
     "azure_foundry_api_key": "fake-azure-key",
     "azure_foundry_model_id": "fake-deployment",
+    "google_api_key": "fake-google-key",
+    "gemini_model_id": "gemini-fake",
+    "nvidia_api_key": "fake-nvidia-key",
+    "nvidia_model_id": NVIDIA_MODEL_ID,
     "fallback_provider": "none",
 }
 EXPECTED_ENDPOINTS = {
@@ -68,6 +88,16 @@ CAMRY = {
     "mileage_km": 80_000,
     "transmission": "automatic",
 }
+# The accent shows whether the arguments keep their text when they are written as JSON.
+CITROEN = {
+    "make": "Citroën",
+    "model": "C3",
+    "year": 2015,
+    "mileage_km": 150_000,
+    "transmission": "automatic",
+}
+PRICE_BY_MODEL = {"Camry": 21_500.0, "C3": 13_250.0}
+TWO_CARS_QUESTION = f"{QUESTION} ¿Y un Citroën C3 2015 automático con 150,000 km?"
 CALL_ID = "call-fake-1"
 FINAL_TEXT = "Un Camry 2018 vale unos 20,000 USD (datos de EE. UU. como referencia)."
 POLICY = RetryPolicy(max_attempts=3, initial_wait_seconds=2.0, max_wait_seconds=30.0)
@@ -367,6 +397,83 @@ class BedrockWire:
         return result["toolUseId"], text
 
 
+class NvidiaWire:
+    """Chat Completions format, through ``requests``, which is what ``ChatNVIDIA`` uses.
+
+    Like the real API, it validates the calls in the history and answers 400 to arguments that
+    are not valid JSON and to a missing name (both seen live, issue #38).
+    """
+
+    def install(self, monkeypatch: pytest.MonkeyPatch, fake: FakeProvider) -> None:
+        def send(
+            session: requests.Session, request: requests.PreparedRequest, **kwargs: Any
+        ) -> requests.Response:
+            fake.urls.append(str(request.url))
+            fake.requests.append(json.loads(request.body or b""))
+            answer = self.answer(fake.requests[-1], fake)
+            response = requests.Response()
+            response.status_code = answer.status_code
+            response.headers.update(answer.headers)
+            response.request = request
+            response._content = answer.content
+            return response
+
+        monkeypatch.setattr(requests.Session, "send", send)
+
+    @staticmethod
+    def answer(request: dict[str, Any], fake: FakeProvider) -> httpx.Response:
+        try:
+            for call in sent_calls(request):
+                json.loads(call["function"]["arguments"])
+                if call["function"]["name"] is None:
+                    raise ValueError("the name is null")
+        except ValueError as error:
+            return httpx.Response(400, json={"detail": f"Invalid tool call: {error}"})
+        return OpenAIWire.response(fake.next_reply())
+
+
+def sent_calls(request: dict[str, Any]) -> list[dict[str, Any]]:
+    """Every tool call in the history of a Chat Completions request."""
+    return [call for message in request["messages"] for call in message.get("tool_calls", [])]
+
+
+def gemini_call(arguments: dict[str, Any]) -> dict[str, Any]:
+    """A call to ``estimate_price`` in Gemini's format: no id, and a thought signature."""
+    call = {"name": ESTIMATE_PRICE_TOOL_NAME, "args": arguments}
+    return {"functionCall": call, "thoughtSignature": "c2lnbmF0dXJl"}
+
+
+def serve_gemini(monkeypatch: pytest.MonkeyPatch, replies: list[list[dict[str, Any]]]) -> Any:
+    """Gemini answering ``replies`` (the parts of each response) and failing after the last.
+
+    The failure is a 400, which the agent does not retry: it goes straight to the fallback.
+    https://ai.google.dev/api/generate-content
+    """
+    pending = iter(replies)
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        parts = next(pending, None)
+        if parts is None:
+            error = {"code": 400, "message": "fake failure", "status": "INVALID_ARGUMENT"}
+            return httpx.Response(400, json={"error": error})
+        content = {"role": "model", "parts": parts}
+        return httpx.Response(
+            200, json={"candidates": [{"content": content, "finishReason": "STOP"}]}
+        )
+
+    client_args = {"transport": httpx.MockTransport(handle)}
+    real_class = gemini.ChatGoogleGenerativeAI
+    monkeypatch.setattr(
+        gemini, "ChatGoogleGenerativeAI", partial(real_class, client_args=client_args)
+    )
+    return get_chat_model("gemini", Settings(**CONFIGURED))
+
+
+def serve_nvidia(monkeypatch: pytest.MonkeyPatch, fake: FakeProvider) -> BaseChatModel:
+    NvidiaWire().install(monkeypatch, fake)
+    return get_chat_model("nvidia_nim", Settings(**CONFIGURED))
+
+
 WIRES: dict[str, Any] = {
     "openai": OpenAIWire(openai, "ChatOpenAI"),
     "azure_foundry": OpenAIWire(azure_foundry, "AzureAIOpenAIApiChatModel"),
@@ -384,9 +491,32 @@ def isolated_sdks(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def tools(sample_listings: list[CarListing]) -> list[BaseTool]:
+    return build_tools(FakePriceModel(), sample_listings)
+
+
+@pytest.fixture
+def tools_with_a_price_per_car(sample_listings: list[CarListing]) -> list[BaseTool]:
+    return build_tools(PricePerCar(), sample_listings)
+
+
+class PricePerCar:
+    """A different price for each car, so a result says which car it belongs to."""
+
+    def estimate(self, features: CarFeatures) -> PriceEstimate:
+        price = PRICE_BY_MODEL[features.model]
+        return PriceEstimate(
+            estimated_price=price,
+            min_price=price,
+            max_price=price,
+            currency="USD",
+            model_name="price-per-car",
+        )
+
+
+def build_tools(price_model: PriceModel, sample_listings: list[CarListing]) -> list[BaseTool]:
     return build_langchain_tools(
         Toolbox(
-            price_model=FakePriceModel(),
+            price_model=price_model,
             listings=sample_listings,
             similar_listings_limit=3,
             similar_listings_year_window=2,
@@ -519,3 +649,158 @@ def test_other_openai_models_keep_temperature_and_get_no_effort_by_default(
     assert request["temperature"] == 0.0
     assert "reasoning_effort" not in request
     assert "reasoning" not in request
+
+
+@pytest.mark.parametrize(
+    ("gemini_replies", "questions", "cars"),
+    [
+        pytest.param([[gemini_call(CAMRY)]], [QUESTION], [CAMRY], id="one-tool"),
+        # In the opposite order to the question: the case that swapped the prices live.
+        pytest.param(
+            [[gemini_call(CITROEN), gemini_call(CAMRY)]],
+            [TWO_CARS_QUESTION],
+            [CITROEN, CAMRY],
+            id="parallel-tools",
+        ),
+        pytest.param(
+            [[gemini_call(CITROEN), gemini_call(CAMRY)], [{"text": FINAL_TEXT}]],
+            [TWO_CARS_QUESTION, "¿Cuál es más caro?"],
+            [CITROEN, CAMRY],
+            id="later-turn",
+        ),
+    ],
+)
+def test_nvidia_fallback_gets_every_tool_call_made_by_gemini(
+    monkeypatch: pytest.MonkeyPatch,
+    tools_with_a_price_per_car: list[BaseTool],
+    gemini_replies: list[list[dict[str, Any]]],
+    questions: list[str],
+    cars: list[dict[str, Any]],
+) -> None:
+    """Regression test for issue #38: NVIDIA got the tool results without their calls."""
+    fake = FakeProvider([TextReply(FINAL_TEXT)])
+    agent = CopilotAgent(
+        [
+            ("gemini", serve_gemini(monkeypatch, gemini_replies)),
+            ("nvidia_nim", serve_nvidia(monkeypatch, fake)),
+        ],
+        tools_with_a_price_per_car,
+        POLICY,
+        sleep=RecordingSleep(),
+    )
+
+    answers = [agent.ask(question, "wire-session") for question in questions]
+
+    assert answers[-1].provider == "nvidia_nim"
+    assert answers[-1].answer == FINAL_TEXT
+    assert fake.urls == [NVIDIA_ENDPOINT]
+    [request] = fake.requests
+    assert OpenAIWire.tool_names(request) == ALL_TOOLS
+    # Every call Gemini made, with the same id, name and arguments.
+    history = agent.history("wire-session")
+    made = [call for m in history if isinstance(m, AIMessage) for call in m.tool_calls]
+    assert [call["args"] for call in made] == cars
+    assert [
+        (
+            call["id"],
+            call["type"],
+            call["function"]["name"],
+            json.loads(call["function"]["arguments"]),
+        )
+        for call in sent_calls(request)
+    ] == [(call["id"], "function", call["name"], call["args"]) for call in made]
+    assert not any("function_call" in message for message in request["messages"])
+    # Every result comes after its own call: the one for the car with that price.
+    car_by_call_id: dict[str, dict[str, Any]] = {}
+    priced = []
+    for message in request["messages"]:
+        for call in message.get("tool_calls", []):
+            car_by_call_id[call["id"]] = json.loads(call["function"]["arguments"])
+        if message["role"] == "tool":
+            car = car_by_call_id[message["tool_call_id"]]
+            price = json.loads(message["content"])["estimated_price"]
+            assert price == PRICE_BY_MODEL[car["model"]]
+            priced.append(car)
+    assert priced == cars
+
+
+def test_nvidia_fallback_gets_invalid_tool_calls_in_a_form_the_api_accepts(
+    monkeypatch: pytest.MonkeyPatch, tools_with_a_price_per_car: list[BaseTool]
+) -> None:
+    valid = {"id": "valid-1", "name": ESTIMATE_PRICE_TOOL_NAME, "args": CITROEN}
+    cut = {"id": "cut-1", "name": ESTIMATE_PRICE_TOOL_NAME, "args": '{"make": ', "error": None}
+    nameless = {"id": "nameless-1", "name": None, "args": None, "error": None}
+    request_from_primary = AIMessage("", tool_calls=[valid], invalid_tool_calls=[cut, nameless])
+    primary = FakeToolCallingModel(responses=[request_from_primary, ValueError("fake failure")])
+    fake = FakeProvider([TextReply(FINAL_TEXT)])
+    agent = CopilotAgent(
+        [("primary", primary), ("nvidia_nim", serve_nvidia(monkeypatch, fake))],
+        tools_with_a_price_per_car,
+        POLICY,
+        sleep=RecordingSleep(),
+    )
+
+    answer = agent.ask(QUESTION, "wire-session")
+
+    assert answer.completed, [attempt.error_message for attempt in answer.attempts]
+    [request] = fake.requests
+    assert [
+        (call["id"], call["function"]["name"], call["function"]["arguments"])
+        for call in sent_calls(request)
+    ] == [
+        ("valid-1", ESTIMATE_PRICE_TOOL_NAME, json.dumps(CITROEN, ensure_ascii=False)),
+        ("cut-1", ESTIMATE_PRICE_TOOL_NAME, "{}"),
+        ("nameless-1", "", "{}"),
+    ]
+    results = [m["tool_call_id"] for m in request["messages"] if m["role"] == "tool"]
+    assert results == ["valid-1", "cut-1", "nameless-1"]
+
+
+def test_nvidia_gets_its_own_tool_call_back_unchanged(
+    monkeypatch: pytest.MonkeyPatch, tools_with_a_price_per_car: list[BaseTool]
+) -> None:
+    fake = FakeProvider([ToolCallReply(ESTIMATE_PRICE_TOOL_NAME, CITROEN), TextReply(FINAL_TEXT)])
+    model = serve_nvidia(monkeypatch, fake)
+
+    answer = ask("nvidia_nim", model, tools_with_a_price_per_car, RecordingSleep())
+
+    assert answer.answer == FINAL_TEXT
+    assert len(fake.requests) == 2
+    [message] = [m for m in fake.requests[1]["messages"] if m["role"] == "assistant"]
+    # The fake API escapes the accent and the adapter's conversion does not, so this is the
+    # original text: NVIDIA's own message was not converted.
+    arguments = json.dumps(CITROEN)
+    assert "\\u00eb" in arguments
+    function = {"name": ESTIMATE_PRICE_TOOL_NAME, "arguments": arguments}
+    assert message == {
+        "role": "assistant",
+        "content": None,
+        "tool_calls": [{"id": CALL_ID, "type": "function", "function": function}],
+    }
+
+
+def test_nvidia_fallback_does_not_change_the_messages_in_memory(
+    monkeypatch: pytest.MonkeyPatch, tools_with_a_price_per_car: list[BaseTool]
+) -> None:
+    """Gemini needs its own fields (the thought signatures) when it answers again."""
+    fake = FakeProvider([TextReply(FINAL_TEXT)])
+    replies = [[gemini_call(CITROEN), gemini_call(CAMRY)], [{"text": FINAL_TEXT}]]
+    agent = CopilotAgent(
+        [
+            ("gemini", serve_gemini(monkeypatch, replies)),
+            ("nvidia_nim", serve_nvidia(monkeypatch, fake)),
+        ],
+        tools_with_a_price_per_car,
+        POLICY,
+        sleep=RecordingSleep(),
+    )
+    assert agent.ask(TWO_CARS_QUESTION, "wire-session").provider == "gemini"
+    # Serialized, because comparing the objects with themselves would always pass.
+    before = json.dumps([dumpd(message) for message in agent.history("wire-session")])
+    assert '"function_call"' in before
+    assert "c2lnbmF0dXJl" in before
+
+    assert agent.ask("¿Cuál es más caro?", "wire-session").provider == "nvidia_nim"
+
+    after = [dumpd(message) for message in agent.history("wire-session")]
+    assert json.dumps(after[: len(json.loads(before))]) == before
