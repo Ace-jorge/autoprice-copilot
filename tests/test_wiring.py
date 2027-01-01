@@ -195,7 +195,7 @@ def test_build_chat_model_uses_default_provider_unless_one_is_given(
     requested: str | None,
     expected_model: str,
 ) -> None:
-    monkeypatch.setattr(nvidia_nim, "ChatNVIDIA", RecordingChatModel)
+    monkeypatch.setattr(nvidia_nim, "StandardToolCallsChatNVIDIA", RecordingChatModel)
     monkeypatch.setattr(gemini, "ChatGoogleGenerativeAI", RecordingChatModel)
     settings = Settings(
         default_provider=default_provider,
