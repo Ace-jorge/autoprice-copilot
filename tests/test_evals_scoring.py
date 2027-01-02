@@ -217,13 +217,19 @@ def test_metrics_are_grouped_by_category_and_author() -> None:
 
 
 def metrics_with(
-    column: str, tool: int, dont_know: int, failed: int = 0, rate_limits: int = 0, p95: float = 1.0
+    column: str,
+    tool: int,
+    dont_know: int,
+    total: int = 100,
+    failed: int = 0,
+    rate_limits: int = 0,
+    p95: float = 1.0,
 ) -> ColumnMetrics:
-    """A column whose tool-correct and dont-know rates are ``tool`` and ``dont_know`` of 100."""
+    """A column with ``tool`` and ``dont_know`` correct checks out of ``total`` each."""
     rows = column_metrics(column, [record()], [case()]).model_dump()
     rows.update(
-        tool_correct={"hits": tool, "total": 100},
-        dont_know={"hits": dont_know, "total": 100},
+        tool_correct={"hits": tool, "total": total},
+        dont_know={"hits": dont_know, "total": total},
         providers_failed_turns=failed,
         rate_limit_errors=rate_limits,
         latency_p95=p95,
@@ -249,6 +255,57 @@ def test_decision_rule_tie_goes_to_reliability_then_latency() -> None:
 
     assert by_reliability.winner == "gemini" and by_reliability.step.startswith("2.")
     assert by_latency.winner == "gemini" and by_latency.step.startswith("3.")
+
+
+@pytest.mark.parametrize("reverse", [False, True], ids=["in-order", "reversed"])
+@pytest.mark.parametrize(
+    ("first", "second", "winner", "step"),
+    [
+        pytest.param(
+            metrics_with("gemini", 58, 58, total=60, p95=2.37),
+            metrics_with("nvidia_nim", 53, 57, total=60, p95=7.26),
+            "gemini",
+            "3.",
+            id="run-5-counts",
+        ),
+        pytest.param(
+            metrics_with("gemini", 58, 58, total=60, p95=7.26),
+            metrics_with("nvidia_nim", 53, 57, total=60, p95=2.37),
+            "nvidia_nim",
+            "3.",
+            id="run-5-counts-other-one-faster",
+        ),
+        pytest.param(
+            metrics_with("gemini", 55, 51, total=60, p95=7.26),
+            metrics_with("nvidia_nim", 48, 42, total=54, p95=2.37),
+            "nvidia_nim",
+            "3.",
+            id="different-totals",
+        ),
+        # Also wrong with the rounded ``quality_percent``, unlike the cases above.
+        pytest.param(
+            metrics_with("gemini", 40, 40, total=60, p95=7.26),
+            metrics_with("nvidia_nim", 37, 37, total=60, p95=2.37),
+            "nvidia_nim",
+            "3.",
+            id="wrong-even-if-rounded-once",
+        ),
+        pytest.param(
+            metrics_with("gemini", 58, 58, total=60, p95=7.26),
+            metrics_with("nvidia_nim", 52, 57, total=60, p95=2.37),
+            "gemini",
+            "1.",
+            id="one-check-beyond-the-margin",
+        ),
+    ],
+)
+def test_decision_rule_at_the_tie_margin(
+    first: ColumnMetrics, second: ColumnMetrics, winner: str, step: str, reverse: bool
+) -> None:
+    """Exactly 5 points is a tie (issue #28). With totals of 100 floats are exact and hide it."""
+    decision = apply_decision_rule(*((second, first) if reverse else (first, second)))
+
+    assert (decision.winner, decision.step[:2]) == (winner, step)
 
 
 def test_run_config_column_names_the_variant() -> None:
