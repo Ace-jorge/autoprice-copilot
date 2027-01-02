@@ -9,6 +9,7 @@ import statistics
 import unicodedata
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
+from fractions import Fraction
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
@@ -170,6 +171,10 @@ class Rate(BaseModel):
     def percent(self) -> float | None:
         return 100.0 * self.hits / self.total if self.total else None
 
+    @property
+    def exact_percent(self) -> Fraction | None:
+        return Fraction(100 * self.hits, self.total) if self.total else None
+
 
 class ColumnMetrics(BaseModel):
     """Every metric of one report column (a provider, or a labeled variant of it)."""
@@ -201,8 +206,17 @@ class ColumnMetrics(BaseModel):
 
     @property
     def quality_percent(self) -> float | None:
-        """Decision rule, step 1: mean of "right tool" and "right no sé"."""
-        tool, dont_know = self.tool_correct.percent, self.dont_know.percent
+        """``exact_quality_percent`` as a float, to print it in the report."""
+        exact = self.exact_quality_percent
+        return None if exact is None else float(exact)
+
+    @property
+    def exact_quality_percent(self) -> Fraction | None:
+        """Decision rule, step 1: mean of "right tool" and "right no sé".
+
+        Exact because with floats the rounding decided on the tie margin (issue #28).
+        """
+        tool, dont_know = self.tool_correct.exact_percent, self.dont_know.exact_percent
         if tool is None or dont_know is None:
             return None
         return (tool + dont_know) / 2
@@ -276,7 +290,7 @@ def apply_decision_rule(first: ColumnMetrics, second: ColumnMetrics) -> Decision
     The currency rule is eliminatory but needs a manual confirmation, so it is applied in
     ``docs/EVALS.md``, not here.
     """
-    quality_first, quality_second = first.quality_percent, second.quality_percent
+    quality_first, quality_second = first.exact_quality_percent, second.exact_quality_percent
     if quality_first is None or quality_second is None:
         return Decision(winner=None, step="no hay datos de calidad para los dos")
     if abs(quality_first - quality_second) > DECISION_TIE_POINTS:
