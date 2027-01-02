@@ -1,6 +1,7 @@
 """Wire-level tests: agent turns through the real provider SDKs.
 
-They cover one turn of each phase 6 provider, and the fallback from Gemini to NVIDIA NIM.
+They cover one turn of each phase 6 provider, the fallback from Gemini to NVIDIA NIM, and
+NVIDIA NIM's own malformed tool calls.
 
 The adapter builds the model with our settings and the real SDK class; only the provider's
 API is fake (an HTTP ``MockTransport``, botocore's ``Stubber`` for Bedrock, or a replaced
@@ -112,6 +113,14 @@ class ToolCallReply:
 
 
 @dataclass(frozen=True)
+class RawToolCallsReply:
+    """Tool calls in the Chat Completions format, sent as they are, malformed or not."""
+
+    calls: list[dict[str, Any]]
+    text: str | None = None
+
+
+@dataclass(frozen=True)
 class TextReply:
     text: str
 
@@ -121,7 +130,7 @@ class RateLimitReply:
     pass
 
 
-Reply = ToolCallReply | TextReply | RateLimitReply
+Reply = ToolCallReply | RawToolCallsReply | TextReply | RateLimitReply
 
 
 @dataclass
@@ -176,6 +185,9 @@ class OpenAIWire:
                 "function": {"name": reply.name, "arguments": json.dumps(reply.arguments)},
             }
             message: dict[str, Any] = {"role": "assistant", "content": None, "tool_calls": [call]}
+            finish_reason = "tool_calls"
+        elif isinstance(reply, RawToolCallsReply):
+            message = {"role": "assistant", "content": reply.text, "tool_calls": reply.calls}
             finish_reason = "tool_calls"
         else:
             message, finish_reason = {"role": "assistant", "content": reply.text}, "stop"
@@ -400,8 +412,9 @@ class BedrockWire:
 class NvidiaWire:
     """Chat Completions format, through ``requests``, which is what ``ChatNVIDIA`` uses.
 
-    Like the real API, it validates the calls in the history and answers 400 to arguments that
-    are not valid JSON and to a missing name (both seen live, issue #38).
+    Like the real API, it validates the calls in the history. It answers 400 only to what the
+    API rejected live (issues #38 and #41): a missing field, a null name, null arguments, and
+    text that is not a JSON object or has a ``NaN``. Arguments sent as an object are accepted.
     """
 
     def install(self, monkeypatch: pytest.MonkeyPatch, fake: FakeProvider) -> None:
@@ -422,19 +435,53 @@ class NvidiaWire:
 
     @staticmethod
     def answer(request: dict[str, Any], fake: FakeProvider) -> httpx.Response:
-        try:
-            for call in sent_calls(request):
-                json.loads(call["function"]["arguments"])
-                if call["function"]["name"] is None:
-                    raise ValueError("the name is null")
-        except ValueError as error:
-            return httpx.Response(400, json={"detail": f"Invalid tool call: {error}"})
+        for call in sent_calls(request):
+            error = NvidiaWire.rejection(call)
+            if error:
+                return httpx.Response(400, json={"detail": f"Invalid tool call: {error}"})
         return OpenAIWire.response(fake.next_reply())
+
+    @staticmethod
+    def rejection(call: dict[str, Any]) -> str | None:
+        """Why the API would reject ``call``, or ``None`` if it accepts it."""
+
+        def refuse_constant(name: str) -> None:
+            raise ValueError(f"{name} is not JSON")
+
+        function = call.get("function", {})
+        arguments = function.get("arguments")
+        if function.get("name") is None or arguments is None:
+            return "a field is missing or null"
+        if isinstance(arguments, str):
+            try:
+                arguments = json.loads(arguments, parse_constant=refuse_constant)
+            except ValueError as error:
+                return str(error)
+        return None if isinstance(arguments, dict) else "the arguments are not an object"
 
 
 def sent_calls(request: dict[str, Any]) -> list[dict[str, Any]]:
     """Every tool call in the history of a Chat Completions request."""
     return [call for message in request["messages"] for call in message.get("tool_calls", [])]
+
+
+def assert_calls_and_results_are_paired(request: dict[str, Any]) -> None:
+    """Every call has its result right after it, and every result has its call."""
+    pending: list[str] = []
+    for message in request["messages"]:
+        if message["role"] == "tool":
+            assert message["tool_call_id"] in pending, "a result without its call"
+            pending.remove(message["tool_call_id"])
+            continue
+        assert pending == [], "calls without their result"
+        pending = [call["id"] for call in message.get("tool_calls", [])]
+    assert pending == [], "calls without their result"
+
+
+def nvidia_call(call_id: str = "bad-1", **function: Any) -> dict[str, Any]:
+    """A call to ``estimate_price`` as NVIDIA's API sends it; ``function`` replaces its fields."""
+    fields = {"name": ESTIMATE_PRICE_TOOL_NAME, **function}
+    return {"id": call_id, "type": "function", "function": fields}
 
 
 def gemini_call(arguments: dict[str, Any]) -> dict[str, Any]:
@@ -777,6 +824,135 @@ def test_nvidia_gets_its_own_tool_call_back_unchanged(
         "content": None,
         "tool_calls": [{"id": CALL_ID, "type": "function", "function": function}],
     }
+
+
+@pytest.mark.parametrize(
+    ("calls", "sent", "unparsed"),
+    [
+        pytest.param(
+            [nvidia_call(arguments='{"make": ')],
+            [("bad-1", ESTIMATE_PRICE_TOOL_NAME, {})],
+            ['{"make": '],
+            id="cut",
+        ),
+        pytest.param(
+            [nvidia_call(arguments="")],
+            [("bad-1", ESTIMATE_PRICE_TOOL_NAME, {})],
+            [""],
+            id="empty",
+        ),
+        # LangChain reads the next four as valid calls.
+        pytest.param(
+            [nvidia_call(arguments="[]")],
+            [("bad-1", ESTIMATE_PRICE_TOOL_NAME, {})],
+            [],
+            id="list",
+        ),
+        pytest.param(
+            [nvidia_call(arguments="null")],
+            [("bad-1", ESTIMATE_PRICE_TOOL_NAME, {})],
+            [],
+            id="null-as-text",
+        ),
+        pytest.param(
+            [nvidia_call(arguments=json.dumps({**CITROEN, "mileage_km": float("nan")}))],
+            [("bad-1", ESTIMATE_PRICE_TOOL_NAME, {})],
+            [],
+            id="nan",
+        ),
+        pytest.param(
+            [nvidia_call(name=None, arguments=json.dumps(CITROEN))],
+            [("bad-1", "", CITROEN)],
+            [],
+            id="null-name",
+        ),
+        # The valid call goes first, like its result.
+        pytest.param(
+            [
+                nvidia_call(arguments='{"make": '),
+                nvidia_call("good-1", arguments=json.dumps(CITROEN)),
+            ],
+            [
+                ("good-1", ESTIMATE_PRICE_TOOL_NAME, CITROEN),
+                ("bad-1", ESTIMATE_PRICE_TOOL_NAME, {}),
+            ],
+            ['{"make": '],
+            id="cut-next-to-a-valid-one",
+        ),
+    ],
+)
+def test_nvidia_can_retry_after_its_own_malformed_tool_call(
+    monkeypatch: pytest.MonkeyPatch,
+    tools_with_a_price_per_car: list[BaseTool],
+    calls: list[dict[str, Any]],
+    sent: list[tuple[str, str, dict[str, Any]]],
+    unparsed: list[str],
+) -> None:
+    """Regression test for issue #41: the API rejected the history in every later request."""
+    retry = ToolCallReply(ESTIMATE_PRICE_TOOL_NAME, CITROEN)
+    fake = FakeProvider(
+        [RawToolCallsReply(calls), retry, TextReply(FINAL_TEXT), TextReply(FINAL_TEXT)]
+    )
+    agent = CopilotAgent(
+        [("nvidia_nim", serve_nvidia(monkeypatch, fake))],
+        tools_with_a_price_per_car,
+        POLICY,
+        sleep=RecordingSleep(),
+    )
+
+    answers = [agent.ask(question, "wire-session") for question in (QUESTION, "¿Es caro?")]
+
+    errors = [attempt.error_message for answer in answers for attempt in answer.attempts]
+    assert [answer.status for answer in answers] == ["answered", "answered"], errors
+    assert len(fake.requests) == 4
+    for request in fake.requests:
+        assert_calls_and_results_are_paired(request)
+    first_retry, *_, last = fake.requests[1:]
+    assert [
+        (call["id"], call["function"]["name"], json.loads(call["function"]["arguments"]))
+        for call in sent_calls(first_retry)
+    ] == sent
+    # The correct call of the retry goes back with its exact text, in the later turn too.
+    assert sent_calls(last)[-1] == nvidia_call(CALL_ID, arguments=json.dumps(CITROEN))
+    # The memory and the record of the turn keep what the model really sent.
+    [stored, *_] = [m for m in agent.history("wire-session") if isinstance(m, AIMessage)]
+    assert stored.additional_kwargs["tool_calls"] == calls
+    raw_arguments = [call.raw_arguments for call in answers[0].tool_calls]
+    assert [raw for raw in raw_arguments if raw is not None] == unparsed
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        pytest.param(nvidia_call(arguments=None), id="null-arguments"),
+        pytest.param(nvidia_call(), id="no-arguments"),
+        pytest.param({"id": "bad-1", "type": "function"}, id="no-function"),
+        # The API accepts this one: the harm is the call without its result. Live, the model
+        # gave that call the next result, which was the price of another car.
+        pytest.param(nvidia_call(arguments=CITROEN), id="object-arguments"),
+    ],
+)
+def test_nvidia_does_not_get_back_its_own_call_that_nobody_could_read(
+    monkeypatch: pytest.MonkeyPatch,
+    tools_with_a_price_per_car: list[BaseTool],
+    call: dict[str, Any],
+) -> None:
+    """Issue #41: with text in the same response, the message stays in the session."""
+    fake = FakeProvider([RawToolCallsReply([call], "Voy a calcularlo."), TextReply(FINAL_TEXT)])
+    agent = CopilotAgent(
+        [("nvidia_nim", serve_nvidia(monkeypatch, fake))],
+        tools_with_a_price_per_car,
+        POLICY,
+        sleep=RecordingSleep(),
+    )
+    agent.ask(QUESTION, "wire-session")
+
+    answer = agent.ask("¿Es caro?", "wire-session")
+
+    assert answer.status == "answered", [attempt.error_message for attempt in answer.attempts]
+    assert_calls_and_results_are_paired(fake.requests[1])
+    [message] = [m for m in fake.requests[1]["messages"] if m["role"] == "assistant"]
+    assert message == {"role": "assistant", "content": "Voy a calcularlo."}
 
 
 def test_nvidia_fallback_does_not_change_the_messages_in_memory(

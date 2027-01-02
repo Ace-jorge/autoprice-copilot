@@ -23,19 +23,24 @@ PROVIDER = "nvidia_nim"
 THINKING_TEMPLATE_KEY = "enable_thinking"
 # ChatNVIDIA sends usage telemetry to NVIDIA by default; this project does not opt in.
 USAGE_TELEMETRY_ENABLED = False
+# Sent instead of arguments that the API would reject with a 400.
+NO_ARGUMENTS = "{}"
 
 
 class StandardToolCallsChatNVIDIA(ChatNVIDIA):
-    """``ChatNVIDIA`` that also sends the tool calls made by another provider.
+    """``ChatNVIDIA`` that sends every tool call of the history in a form the API accepts.
 
     The SDK builds the history from ``additional_kwargs``, in OpenAI's format, and ignores
-    the standard ``AIMessage.tool_calls``. After a fallback, the calls made by Gemini or
-    OpenAI were lost and NVIDIA got tool results without their calls: with two cars, it could
-    swap their prices (issue #38).
+    the standard ``AIMessage.tool_calls``. That fails in two cases:
+
+    - Calls made by another provider were lost after a fallback, and NVIDIA got tool results
+      without their calls: with two cars, it could swap their prices (issue #38).
+    - NVIDIA's own malformed calls went back as they came, and the API rejected every later
+      request of the session (issue #41).
 
     Only ``invoke`` is covered: the project does not use streaming or async calls. Remove
-    this class when the SDK reads ``AIMessage.tool_calls``; the fallback tests in
-    ``tests/test_providers_wire.py`` will pass without it.
+    this class when the SDK reads ``AIMessage.tool_calls``, if the NVIDIA tests in
+    ``tests/test_providers_wire.py``, those of malformed calls included, pass without it.
     """
 
     def _generate(self, messages: list[BaseMessage], *args: Any, **kwargs: Any) -> ChatResult:
@@ -59,24 +64,50 @@ def build_chat_model(settings: Settings) -> ChatNVIDIA:
 def _with_openai_tool_calls(message: BaseMessage) -> BaseMessage:
     """``message`` with its tool calls where the SDK looks for them.
 
-    A message without calls, or with the calls already there (NVIDIA's own), is returned as
-    it is. Any other is copied with a new ``additional_kwargs``, because the original stays in
-    the agent's memory and Gemini needs its own fields.
+    A message without calls, or with NVIDIA's own calls if the API accepts them all, is
+    returned as it is. Any other is copied with the calls that LangChain read, which are the
+    ones with a tool result. The copy has a new ``additional_kwargs``, because the original
+    stays in the agent's memory and Gemini needs its own fields.
     """
-    if not isinstance(message, AIMessage) or message.additional_kwargs.get("tool_calls"):
+    if not isinstance(message, AIMessage):
         return message
-    # Same order as the tool results. The API answers 400 to arguments that are not valid JSON
-    # and to a null name; the tool result already tells the model why an invalid call failed.
-    calls = [
-        _openai_tool_call(call, json.dumps(call["args"], ensure_ascii=False))
-        for call in message.tool_calls
-    ]
-    calls += [_openai_tool_call(call, "{}") for call in message.invalid_tool_calls]
-    if not calls:
+    own_calls = message.additional_kwargs.get("tool_calls")
+    if own_calls and all(_is_accepted(call) for call in own_calls):
         return message
-    additional_kwargs = {**message.additional_kwargs, "tool_calls": calls}
-    additional_kwargs.pop("function_call", None)  # the old format, with only the last call
+    # Same order as the tool results, which already tell the model why an invalid call failed.
+    calls = [_openai_tool_call(call, _arguments_json(call["args"])) for call in message.tool_calls]
+    calls += [_openai_tool_call(call, NO_ARGUMENTS) for call in message.invalid_tool_calls]
+    if not calls and not own_calls:
+        return message
+    additional_kwargs = {
+        key: value
+        for key, value in message.additional_kwargs.items()
+        if key not in ("tool_calls", "function_call")  # the second is the old format
+    }
+    if calls:
+        additional_kwargs["tool_calls"] = calls
     return message.model_copy(update={"additional_kwargs": additional_kwargs})
+
+
+def _is_accepted(raw_call: Any) -> bool:
+    """Whether the API accepts this call in the history: a name, and a JSON object as text.
+
+    It never raises: an error here would repeat in every later request of the session.
+    """
+    try:
+        function = raw_call["function"]
+        arguments = json.loads(function["arguments"])
+        json.dumps(arguments, allow_nan=False)  # json.loads accepts NaN; the API does not
+        return isinstance(function["name"], str) and isinstance(arguments, dict)
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def _arguments_json(arguments: dict[str, Any]) -> str:
+    try:
+        return json.dumps(arguments, ensure_ascii=False, allow_nan=False)
+    except ValueError:
+        return NO_ARGUMENTS
 
 
 def _openai_tool_call(call: ToolCall | InvalidToolCall, arguments: str) -> dict[str, Any]:
