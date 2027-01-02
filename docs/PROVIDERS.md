@@ -56,7 +56,7 @@ NVIDIA_ENABLE_THINKING=false
 
 - Account: [build.nvidia.com](https://build.nvidia.com), free, no payment method. Pick a model with a "Free Endpoint" and tool calling.
 - SDK: `ChatNVIDIA` (`langchain-nvidia-ai-endpoints`).
-- As a fallback, it gets a history with tool calls made by another provider, and the SDK does not send those. The adapter converts them in a copy of the history (`StandardToolCallsChatNVIDIA`). Only `invoke` is covered, not streaming or async calls.
+- As a fallback, it gets a history with tool calls made by another provider, and the SDK does not send those. The adapter converts them in a copy of the history (`StandardToolCallsChatNVIDIA`), and does the same with NVIDIA's own calls when they are malformed, because the API rejects them. Only `invoke` is covered, not streaming or async calls.
 
 ## Google Gemini (`gemini`) — live
 
